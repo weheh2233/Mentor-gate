@@ -33,6 +33,7 @@ from app.memory.long_term import store_context
 from app.memory.short_term import async_checkpointer_context, checkpointer_context
 from app.models import Conversation, Persona, User
 from app.routers import auth, documents, settings as settings_router
+from app.tools.mcp import load_mcp_tools
 from app.model_settings import (
     agent_for_connection, load_connection, mark_used, model_error_message,
 )
@@ -42,12 +43,17 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # MCP 工具只能在异步环境加载；单个服务失败返回空列表，不阻塞启动。
+    mcp_tools = await load_mcp_tools()
+    app.state.mcp_tools = mcp_tools
     # 连接池在应用启动时建立，关闭时释放，绝不能放在请求里
     with checkpointer_context() as checkpointer, store_context() as store:
         async with async_checkpointer_context() as async_checkpointer:
             # 注册同步连接saver的agent和异步saver的agent
-            app.state.agent = get_agent(checkpointer, store)
-            app.state.async_agent = get_agent(async_checkpointer, store, async_mode=True)
+            app.state.agent = get_agent(checkpointer, store, extra_tools=mcp_tools)
+            app.state.async_agent = get_agent(
+                async_checkpointer, store, async_mode=True, extra_tools=mcp_tools
+            )
             yield
 #yield下没内容了代表：这个生命周期没有对于关闭客户端之后的处理
 
@@ -1330,9 +1336,11 @@ def chat_stream(
                 message = await _prepare_regeneration(agent, config)
             payload = {"messages": [_timed_user_message(message, req.images if not req.regenerate else None)]}
             # 生产协程只负责跑模型并把片段放入有界队列；暂停/发送由下面的 SSE 协程处理。
+            #这块就是生产者的核心代码：
             async for chunk, meta in agent.astream(
                 payload, config, context=context, stream_mode="messages"
             ):
+
                 # 只转发主模型节点的文本；中间件内部模型输出和工具原始结果不进入对话。
                 if isinstance(meta, dict) and meta.get("langgraph_node") != MAIN_MODEL_NODE:
                     continue
@@ -1389,6 +1397,7 @@ def chat_stream(
         except Exception as exc:
             await run.queue.put({"type": "error", "detail": model_error_message(exc)})
             await run.queue.put(None)
+
 #把数据包装成 SSE（服务器发送事件）格式
     def encode_event(payload, sequence: int) -> str:
         #payload 是 "[DONE]"，它就原样放进 data:，而不把它当普通 JSON 编码。

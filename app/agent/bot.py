@@ -49,6 +49,9 @@ BASE_PROMPT = """你是一个面向学习场景的智能助手。系统规则、
 引用知识库内容时，若片段带有页码等定位信息，应在回答中说明来源。
 不要声称已经保存或读取记忆，除非工具确实返回了结果。
 当用户提供url的时候可以尝试使用web_search与fetch_webpage工具。
+需要查询实时时间或换算时区时可使用 time_mcp_ 开头的 MCP 工具；
+需要查询火车票、车次、余票时可使用 ticket12306_ 开头的 MCP 工具，
+查票必须向用户确认出发站、到达站和日期，不要编造车次信息。
 
 """
 
@@ -81,7 +84,6 @@ def _system_prompt_text(request: ModelRequest) -> str:
     """
     context = request.runtime.context
     store = request.runtime.store
-    messages = request.state.get("messages", [])
 
     parts = [BASE_PROMPT]
 
@@ -105,7 +107,25 @@ def _system_prompt_text(request: ModelRequest) -> str:
             )
             parts.append("用户的基本背景（长期有效，可直接使用）：\n" + lines)
 
-        # 普通记忆：用用户当前输入做语义检索，命中高相似度的拼进 prompt
+    # 稳定内容在前、动态内容在后：前缀保持一致，更利于模型侧提示词缓存。
+    dynamic = _dynamic_context_text(request)
+    if dynamic:
+        parts.append(dynamic)
+
+    return "\n\n".join(parts)
+
+
+def _dynamic_context_text(request: ModelRequest) -> str | None:
+    """只返回每轮会变的动态内容：语义检索到的记忆 + 长对话指令。
+    没有内容时返回 None，由 _system_prompt_text 决定是否追加。
+    """
+    context = request.runtime.context
+    store = request.runtime.store
+    messages = request.state.get("messages", [])
+    parts = []
+
+    # 普通记忆：用用户当前输入做语义检索，命中高相似度的拼进 prompt
+    if context is not None and store is not None:
         query = _last_user_text(messages)
         if query:
             namespace = ("users", context.user_id, "memories")
@@ -122,12 +142,11 @@ def _system_prompt_text(request: ModelRequest) -> str:
                     "以下是与当前问题相关的用户长期记忆，已为你检索好，直接使用：\n" + lines
                 )
 
-    # 会话状态：消息数超阈值要求简洁
+    # 会话状态：消息数超阈值要求简洁。不依赖 store，始终生效。
     if len(messages) > CONCISE_AFTER_MESSAGES:
         parts.append("本轮对话已经较长，回答请尽量简洁，聚焦用户当前问题。")
 
-    return "\n\n".join(parts)
-
+    return "\n\n".join(parts) if parts else None
 
 @dynamic_prompt
 def system_prompt(request: ModelRequest) -> str:
@@ -140,13 +159,18 @@ async def async_system_prompt(request: ModelRequest) -> str:
     return await asyncio.to_thread(_system_prompt_text, request)
 
 
-def get_agent(checkpointer, store, *, async_mode: bool = False, model=None):
-    """构建 Agent。checkpointer 管会话历史，store 管跨会话长期记忆。"""
+def get_agent(checkpointer, store, *, async_mode: bool = False, model=None, extra_tools=()):
+    """构建 Agent。checkpointer 管会话历史，store 管跨会话长期记忆。
+
+    extra_tools 用于注入运行期才能拿到的工具（MCP 工具异步加载），
+    与本地工具合并后交给 create_agent。
+    """
     # 个人模型只属于这一次请求，不能替换全局 _model，否则用户之间会串 Key。
     selected_model = model if model is not None else _model
+    all_tools = [*tools, *extra_tools]
     return create_agent(
         model=selected_model,
-        tools=tools,
+        tools=all_tools,
         middleware=[
             async_system_prompt if async_mode else system_prompt,
             # 动态 system prompt：注入记忆 + 按会话长度调整

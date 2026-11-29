@@ -8,4 +8,6 @@ __pycache__/
 *.py[cod]
 uploads/
 .superdesign/
+.archify/architecture-*/review-*/
+.archify/architecture-*/candidate.pre-*.json
 启动命令

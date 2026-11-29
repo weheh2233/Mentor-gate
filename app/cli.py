@@ -1,6 +1,10 @@
+import asyncio
+import logging
+
 from app.agent.bot import AgentContext, get_agent
 from app.memory.long_term import store_context
 from app.memory.short_term import checkpointer_context
+from app.tools.mcp import load_mcp_tools
 
 
 def chat():
@@ -28,9 +32,12 @@ def chat():
 
     print("开始聊天，输入 quit 退出。")
 
+    # MCP 工具的加载是异步的；CLI 在同步上下文里，单次加载一次即可。
+    mcp_tools = asyncio.run(load_mcp_tools())
+
     with checkpointer_context() as checkpointer:
         with store_context() as store:
-            agent = get_agent(checkpointer, store)
+            agent = get_agent(checkpointer, store, extra_tools=mcp_tools)
 
             while True:
                 user_input = input("\n你：").strip()

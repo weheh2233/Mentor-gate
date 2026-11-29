@@ -153,6 +153,7 @@ async def agent_for_connection(app, connection: ModelConnection | None):
         yield get_agent(
             app.state.async_agent.checkpointer, app.state.async_agent.store,
             async_mode=True, model=model,
+            extra_tools=getattr(app.state, "mcp_tools", ()),
         )
 
 

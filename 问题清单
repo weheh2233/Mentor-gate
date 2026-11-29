@@ -1,5 +1,5 @@
-1、初期threadId没有绑定用户id，有跨用户访问会话的策略
-2、没有记忆治理的策略
+1、初期threadId没有绑定用户id，有跨用户访问会话的策略-已修改
+2、没有记忆治理的策略-已修改
 3、长期记忆的语义检索其实是坏的。
     long_term.py 的 index 配的是 fields=["content"]，
     但 memory_tools.py 存的是 {"key":..., "value":...}——没有 content 字段。
