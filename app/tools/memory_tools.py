@@ -27,7 +27,7 @@ def _profile_namespace(runtime: ToolRuntime) -> tuple[str, ...]:
 
 
 def _memories_namespace(runtime: ToolRuntime) -> tuple[str, ...]:
-    """普通长期记忆命名空间：检索命中才注入，超限按 LRU 淘汰。"""
+    """普通长期记忆命名空间：由模型按需调用 get_user_memories 检索，超限按 LRU 淘汰。"""
     return ("users", runtime.context.user_id, "memories")
 
 

@@ -5,11 +5,9 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import HumanInTheLoopMiddleware, SummarizationMiddleware, PIIMiddleware, \
     ToolCallLimitMiddleware, TodoListMiddleware, ToolRetryMiddleware, dynamic_prompt, ModelRequest
 from langchain.chat_models import init_chat_model
-from langchain_core.messages import HumanMessage
 
 from app.config import settings
 from app.tools import tools
-from app.tools.memory_tools import RETRIEVAL_MIN_SCORE
 
 
 class AgentContext(BaseModel):
@@ -42,8 +40,8 @@ BASE_PROMPT = """你是一个面向学习场景的智能助手。系统规则、
 用户明确要求你记住某项信息时，必须调用 save_user_memory，并据信息性质选择 importance：
 身份/背景等长期稳定的锚点（姓名、职业、母语）用 "core"，一般偏好或目标用 "normal"，
 临时状态用 "transient"。core 会永久保留并每轮注入，务必宁缺毋滥。
-用户的长期记忆会在每轮自动检索并注入到本提示词中，无需为此调用 get_user_memories；
-仅当需要注入内容之外的记忆时（例如用户明确要求你列出全部记忆），才调用 get_user_memories。
+长期记忆不会预先注入。当回答依赖用户此前告知过的偏好、背景或经历时，先调用 get_user_memories，
+把用户当前问题作为 query 传入；用户要求查看或整理记忆时也调用它。
 用户询问教材、课件、上传文档、课程资料相关内容时，必须调用 search_knowledge_base，
 把用户的原始问题作为 query 传入；不要凭空编造知识库内容，除非工具确实返回了片段。
 引用知识库内容时，若片段带有页码等定位信息，应在回答中说明来源。
@@ -55,32 +53,17 @@ BASE_PROMPT = """你是一个面向学习场景的智能助手。系统规则、
 
 """
 
-# 动态注入记忆时最多注入几条（按语义相似度排序，取最相关的）
-PROMPT_MEMORY_TOP_K = 5
 # 核心记忆（认知锚点）全量注入的上限，防止 prompt 被撑大
 PROMPT_PROFILE_LIMIT = 10
 # 会话消息数超过此值后追加简洁指令，避免长对话里回答冗长
 CONCISE_AFTER_MESSAGES = 12
 
 
-def _last_user_text(messages) -> str:
-    """取最近一条用户消息的纯文本，用作记忆检索的 query。"""
-    for msg in reversed(messages):
-        if isinstance(msg, HumanMessage):
-            content = msg.content
-            if isinstance(content, str):
-                return content
-            return " ".join(
-                block.get("text", "")
-                for block in content
-                if isinstance(block, dict) and block.get("type") == "text"
-            )
-    return ""
-
-
 def _system_prompt_text(request: ModelRequest) -> str:
-    """每轮模型调用时重新生成 system prompt：
-    动态注入长期记忆 + 依据会话长度调整语气。
+    """每轮模型调用时重建 system prompt：基础规则 + persona + 核心记忆。
+
+    这里只放基本不变的内容；普通记忆等易变内容交给 _dynamic_context_text，
+    避免每次检索结果不同导致整个前缀的 KV cache 失效。
     """
     context = request.runtime.context
     store = request.runtime.store
@@ -116,37 +99,18 @@ def _system_prompt_text(request: ModelRequest) -> str:
 
 
 def _dynamic_context_text(request: ModelRequest) -> str | None:
-    """只返回每轮会变的动态内容：语义检索到的记忆 + 长对话指令。
+    """只返回每轮会变的动态内容，拼在 system prompt 末尾。
+
+    普通记忆不进这里：它由模型按需调用 get_user_memories 工具检索，
+    否则每次检索结果不同，会把整个 prompt 前缀的 KV cache 打散。
     没有内容时返回 None，由 _system_prompt_text 决定是否追加。
     """
-    context = request.runtime.context
-    store = request.runtime.store
     messages = request.state.get("messages", [])
-    parts = []
-
-    # 普通记忆：用用户当前输入做语义检索，命中高相似度的拼进 prompt
-    if context is not None and store is not None:
-        query = _last_user_text(messages)
-        if query:
-            namespace = ("users", context.user_id, "memories")
-            hits = store.search(namespace, query=query, limit=PROMPT_MEMORY_TOP_K)
-            hits = [
-                h for h in hits
-                if h.score is not None and h.score >= RETRIEVAL_MIN_SCORE
-            ]
-            if hits:
-                lines = "\n".join(
-                    f"- {h.value.get('key')}：{h.value.get('value')}" for h in hits
-                )
-                parts.append(
-                    "以下是与当前问题相关的用户长期记忆，已为你检索好，直接使用：\n" + lines
-                )
-
-    # 会话状态：消息数超阈值要求简洁。不依赖 store，始终生效。
+    # 消息数超阈值后要求简洁：整段对话只在跨过阈值的那一轮变一次。
     if len(messages) > CONCISE_AFTER_MESSAGES:
-        parts.append("本轮对话已经较长，回答请尽量简洁，聚焦用户当前问题。")
+        return "本轮对话已经较长，回答请尽量简洁，聚焦用户当前问题。"
+    return None
 
-    return "\n\n".join(parts) if parts else None
 
 @dynamic_prompt
 def system_prompt(request: ModelRequest) -> str:

@@ -87,7 +87,7 @@
    - `code`：先执行 CodeScout，产出代码证据，再进入 Mentor。
    - `both`：DocResearcher 和 CodeScout **并行执行**，两者都完成后汇合到 Mentor。
 6. 专家节点只把证据写进状态里的 `doc_findings` 或 `code_findings`，**不往对话消息里写内容**。这样并行时不会出现消息顺序问题，也不会把中间过程暴露给用户。
-7. Mentor 被调用时，能看到：完整对话历史、用户长期记忆（沿用现有动态 prompt 注入）、以及本轮检索到的证据。Mentor 生成回答，文本逐 token 通过 `stream_mode="messages"` 输出。
+7. Mentor 被调用时，能看到：完整对话历史、用户长期记忆（核心记忆沿用现有 prompt 注入，普通记忆由 Mentor 按需调用 get_user_memories 检索）、以及本轮检索到的证据。Mentor 生成回答，文本逐 token 通过 `stream_mode="messages"` 输出。
 8. 流式层只转发 Mentor 产生的文本，其他 agent（Supervisor、Scout、Critic、Planner）的模型输出不进入对话。
 9. Mentor 输出完成后，如果开启了审核，进入 Critic。Critic 对照证据检查草稿：有没有编造事实、引用是否指向真实片段。
 10. Critic 判断通过，进入 finalize。判断不通过且修订次数未超上限，回到 Mentor 修订；修订时把审核意见作为**临时指令**交给 Mentor，但不写进会话历史。
