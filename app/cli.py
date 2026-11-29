@@ -1,10 +1,10 @@
 import asyncio
 import logging
 
-from app.agent.bot import AgentContext, get_agent
+from app.agents.bot import AgentContext, get_agent
+from app.mcp import load_mcp_tools
 from app.memory.long_term import store_context
 from app.memory.short_term import checkpointer_context
-from app.tools.mcp import load_mcp_tools
 
 
 def chat():

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal
-from app.model_transport import NoSyncModelTransport, PublicModelTransport, validate_base_url
+from app.llm.transport import NoSyncModelTransport, PublicModelTransport, validate_base_url
 from app.models import UserModelConfig
 
 
@@ -147,7 +147,7 @@ async def agent_for_connection(app, connection: ModelConnection | None):
     if connection is None:
         yield app.state.async_agent
         return
-    from app.agent.bot import get_agent
+    from app.agents.bot import get_agent
 
     async with personal_model(connection) as model:
         yield get_agent(

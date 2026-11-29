@@ -16,12 +16,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import api as api_module, model_settings as service
+from app import api as api_module
 from app.auth import create_token, hash_password, verify_password
 from app.database import get_db
-from app.model_transport import PublicModelTransport, public_ip, validate_base_url
+from app.llm import model_settings as service
+from app.llm.transport import PublicModelTransport, public_ip, validate_base_url
 from app.models import User, UserModelConfig
-from app.routers import settings as settings_router
+from app.routers import chat as chat_router, settings as settings_router
+from app.services import chat_service, chat_stream_service
 
 
 @pytest.fixture
@@ -141,7 +143,7 @@ def test_dns_resolution_checks_all_addresses(monkeypatch):
 
 
 async def test_transport_connects_validated_ip_and_keeps_tls_host(monkeypatch):
-    from app import model_transport
+    from app.llm import transport as model_transport
     monkeypatch.setattr(model_transport, "public_ip", lambda host: "93.184.216.34")
     seen = []
     async def handler(request):
@@ -204,7 +206,7 @@ def test_connection_test_does_not_save_or_mark_used(client, monkeypatch):
 
 
 async def test_agent_factory_default_identity_and_personal_models(monkeypatch):
-    from app.agent import bot
+    from app.agents import bot
     default = SimpleNamespace(checkpointer=object(), store=object())
     app = SimpleNamespace(state=SimpleNamespace(async_agent=default))
     async with service.agent_for_connection(app, None) as agent:
@@ -240,10 +242,13 @@ def test_all_chat_paths_use_same_connection_snapshot(client, monkeypatch, path):
     async def factory(app, connection):
         seen.append(connection)
         yield agent
-    monkeypatch.setattr(api_module, "agent_for_connection", factory)
-    monkeypatch.setattr(api_module, "_context_for_thread", lambda *a: None)
-    monkeypatch.setattr(api_module, "_bind_persona_after_chat", lambda *a: None)
-    monkeypatch.setattr(api_module, "_store_assistant_timing", AsyncMock())
+    monkeypatch.setattr(chat_router, "agent_for_connection", factory)
+    monkeypatch.setattr(chat_stream_service, "agent_for_connection", factory)
+    monkeypatch.setattr(chat_router, "context_for_thread", lambda *a: None)
+    monkeypatch.setattr(chat_router, "bind_persona_after_chat", lambda *a: None)
+    monkeypatch.setattr(chat_stream_service, "bind_persona_after_chat", lambda *a: None)
+    monkeypatch.setattr(chat_service, "store_assistant_timing", AsyncMock())
+    monkeypatch.setattr(chat_stream_service, "store_assistant_timing", AsyncMock())
     body = {"thread_id": "test", "message": "hi", "decisions": []}
     response = client.post(path, json=body)
     assert response.status_code == 200

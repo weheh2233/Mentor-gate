@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from app.api import _conversation_messages_from_history
+from app.services.conversation_service import conversation_messages_from_history
 
 
 class _FakeAgent:
@@ -36,7 +36,7 @@ def test_summarization_history_keeps_messages_removed_from_latest_state():
         ]
     )
 
-    messages = _conversation_messages_from_history(
+    messages = conversation_messages_from_history(
         agent,
         {"configurable": {"thread_id": "test"}},
         _snapshot(summary, second_user, second_answer),
@@ -68,7 +68,7 @@ def test_explicitly_removed_messages_are_not_restored():
         ]
     )
 
-    messages = _conversation_messages_from_history(
+    messages = conversation_messages_from_history(
         agent,
         {"configurable": {"thread_id": "test"}},
         _snapshot(summary, first_user, first_answer, regenerated_answer),

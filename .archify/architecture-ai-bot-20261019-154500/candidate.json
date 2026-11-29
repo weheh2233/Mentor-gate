@@ -11,7 +11,7 @@
       "url": "https://github.com/weheh2233/AI-bot.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "f50f53bc620fa881599cf2c3ea09645cde6a7fc8"
+      "revision": "6ca2672cc25b666ba8912328f05fb727659f460d"
     }
   },
   "components": [
@@ -25,29 +25,92 @@
       "sources": [{ "path": "README.md", "line": 31, "end_line": 44 }]
     },
     {
-      "id": "web",
+      "id": "web-client",
       "type": "frontend",
-      "label": "Web 前端与代理",
-      "sublabel": "FastAPI :4173 → /api",
+      "label": "Web 单页前端",
+      "sublabel": "web/index.html · 视图与状态",
       "pos": [250, 270],
-      "size": [170, 64],
-      "sources": [{ "path": "web/dev_server.py", "line": 6, "end_line": 43 }]
+      "size": [190, 64],
+      "sources": [{ "path": "web/index.html", "line": 185, "end_line": 195 }, { "path": "web/index.html", "line": 331, "end_line": 364 }]
+    },
+    {
+      "id": "web-proxy",
+      "type": "backend",
+      "label": "Web 静态服务与代理",
+      "sublabel": "FastAPI :4173 · /api → :8000",
+      "pos": [500, 270],
+      "size": [190, 64],
+      "sources": [{ "path": "web/dev_server.py", "line": 29, "end_line": 37 }, { "path": "web/dev_server.py", "line": 39, "end_line": 91 }]
+    },
+    {
+      "id": "web-chat",
+      "type": "frontend",
+      "label": "聊天与流式交互",
+      "sublabel": "SSE · 图片 · 审批 · 重试",
+      "pos": [250, 450],
+      "size": [200, 64],
+      "sources": [{ "path": "web/index.html", "line": 241, "end_line": 290 }]
+    },
+    {
+      "id": "web-documents",
+      "type": "frontend",
+      "label": "资料管理",
+      "sublabel": "上传 · 列表 · 删除",
+      "pos": [250, 550],
+      "size": [200, 64],
+      "sources": [{ "path": "web/index.html", "line": 292, "end_line": 292 }, { "path": "web/index.html", "line": 369, "end_line": 370 }]
+    },
+    {
+      "id": "web-history",
+      "type": "frontend",
+      "label": "会话管理",
+      "sublabel": "搜索 · 标签 · 收藏 · 恢复",
+      "pos": [250, 650],
+      "size": [200, 64],
+      "sources": [{ "path": "web/index.html", "line": 296, "end_line": 306 }]
+    },
+    {
+      "id": "web-personas",
+      "type": "frontend",
+      "label": "角色管理",
+      "sublabel": "创建 · 编辑 · 会话切换",
+      "pos": [250, 750],
+      "size": [200, 64],
+      "sources": [{ "path": "web/index.html", "line": 228, "end_line": 239 }]
+    },
+    {
+      "id": "web-settings",
+      "type": "frontend",
+      "label": "账户与个人设置",
+      "sublabel": "登录 · 模型连接 · 浏览器偏好",
+      "pos": [250, 850],
+      "size": [220, 64],
+      "sources": [{ "path": "web/index.html", "line": 307, "end_line": 309 }, { "path": "web/index.html", "line": 327, "end_line": 329 }, { "path": "web/index.html", "line": 330, "end_line": 330 }]
     },
     {
       "id": "api",
       "type": "backend",
       "label": "FastAPI 后端",
       "sublabel": "app.api :8000",
-      "pos": [480, 270],
+      "pos": [700, 270],
       "size": [160, 64],
-      "sources": [{ "path": "app/api.py", "line": 39, "end_line": 54 }]
+      "sources": [{ "path": "app/api.py", "line": 39, "end_line": 57 }, { "path": "app/routers/documents.py", "line": 32, "end_line": 66 }]
+    },
+    {
+      "id": "conversation-search",
+      "type": "backend",
+      "label": "会话搜索路径",
+      "sublabel": "标题匹配 + 最近消息内容扫描",
+      "pos": [700, 390],
+      "size": [220, 72],
+      "sources": [{ "path": "app/api.py", "line": 899, "end_line": 1001 }]
     },
     {
       "id": "auth",
       "type": "security",
       "label": "JWT 鉴权",
       "sublabel": "Authorization Bearer",
-      "pos": [480, 120],
+      "pos": [700, 120],
       "size": [160, 64],
       "sources": [{ "path": "app/auth.py", "line": 54, "end_line": 70 }]
     },
@@ -56,7 +119,7 @@
       "type": "backend",
       "label": "LangGraph Agent",
       "sublabel": "create_agent + middleware",
-      "pos": [700, 270],
+      "pos": [1030, 270],
       "size": [180, 64],
       "sources": [{ "path": "app/agent/bot.py", "line": 143, "end_line": 177 }]
     },
@@ -65,7 +128,7 @@
       "type": "cloud",
       "label": "对话模型",
       "sublabel": "DeepSeek / OpenAI-compatible",
-      "pos": [940, 120],
+      "pos": [1250, 120],
       "size": [190, 64],
       "sources": [{ "path": "app/agent/bot.py", "line": 27, "end_line": 34 }]
     },
@@ -74,7 +137,7 @@
       "type": "backend",
       "label": "Agent Tools",
       "sublabel": "知识库 / 网页 / 记忆",
-      "pos": [940, 270],
+      "pos": [1275, 270],
       "size": [190, 64],
       "sources": [{ "path": "app/agent/bot.py", "line": 147, "end_line": 150 }]
     },
@@ -83,7 +146,7 @@
       "type": "backend",
       "label": "RAG 文档流水线",
       "sublabel": "解析 → 切分 → embedding → 入库",
-      "pos": [700, 470],
+      "pos": [920, 470],
       "size": [210, 72],
       "sources": [{ "path": "app/rag/ingest.py", "line": 19, "end_line": 67 }]
     },
@@ -92,7 +155,7 @@
       "type": "cloud",
       "label": "Embedding 服务",
       "sublabel": "Qwen text-embedding-flash",
-      "pos": [1010, 470],
+      "pos": [1230, 700],
       "size": [190, 64],
       "sources": [{ "path": "app/embeddings.py", "line": 19, "end_line": 28 }]
     },
@@ -101,8 +164,8 @@
       "type": "database",
       "label": "PostgreSQL + pgvector",
       "sublabel": "业务表与向量存储",
-      "pos": [1200, 270],
-      "size": [210, 72],
+      "pos": [1473, 270],
+      "size": [200, 72],
       "sources": [{ "path": "app/database.py", "line": 9, "end_line": 26 }]
     },
     {
@@ -110,7 +173,7 @@
       "type": "database",
       "label": "会话 Checkpoint",
       "sublabel": "PostgresSaver / AsyncPostgresSaver",
-      "pos": [1200, 120],
+      "pos": [1473, 120],
       "size": [210, 64],
       "sources": [{ "path": "app/memory/short_term.py", "line": 12, "end_line": 46 }]
     },
@@ -119,7 +182,7 @@
       "type": "database",
       "label": "长期记忆",
       "sublabel": "PostgresStore + embedding index",
-      "pos": [1208, 420],
+      "pos": [1463, 420],
       "size": [210, 64],
       "sources": [{ "path": "app/memory/long_term.py", "line": 8, "end_line": 31 }]
     },
@@ -128,7 +191,7 @@
       "type": "database",
       "label": "文档与向量片段",
       "sublabel": "scope 过滤 + cosine distance",
-      "pos": [1280, 560],
+      "pos": [1350, 560],
       "size": [210, 64],
       "sources": [{ "path": "app/rag/retrieval.py", "line": 13, "end_line": 42 }]
     }
@@ -141,18 +204,28 @@
     }
   ],
   "connections": [
-    { "id": "browser-web", "from": "browser", "to": "web", "label": "HTTP", "variant": "emphasis" },
-    { "id": "web-api", "from": "web", "to": "api", "label": "/api 代理", "variant": "emphasis" },
+    { "id": "browser-web", "from": "browser", "to": "web-client", "label": "访问单页应用", "variant": "emphasis" },
+    { "id": "web-client-proxy", "from": "web-client", "to": "web-proxy", "label": "fetch /api · Bearer / 流式响应", "variant": "emphasis" },
+    { "id": "web-proxy-api", "from": "web-proxy", "to": "api", "label": "同源 API 代理", "variant": "emphasis" },
+    { "id": "web-client-chat", "from": "web-client", "to": "web-chat", "label": "页面职责", "fromSide": "bottom", "toSide": "top" },
+    { "id": "web-client-documents", "from": "web-client", "to": "web-documents", "label": "页面职责", "fromSide": "bottom", "toSide": "top" },
+    { "id": "web-client-history", "from": "web-client", "to": "web-history", "label": "页面职责", "fromSide": "bottom", "toSide": "top" },
+    { "id": "web-client-personas", "from": "web-client", "to": "web-personas", "label": "页面职责", "fromSide": "bottom", "toSide": "top" },
+    { "id": "web-client-settings", "from": "web-client", "to": "web-settings", "label": "页面职责", "fromSide": "bottom", "toSide": "top" },
     { "id": "auth-api", "from": "auth", "to": "api", "label": "校验 JWT", "variant": "security", "fromSide": "bottom", "toSide": "top" },
     { "id": "api-agent", "from": "api", "to": "agent", "label": "/chat · SSE stream", "variant": "emphasis" },
+    { "id": "api-conversation-search", "from": "api", "to": "conversation-search", "label": "GET /conversations/search", "variant": "emphasis", "fromSide": "bottom", "toSide": "left" },
+    { "id": "conversation-search-title", "from": "conversation-search", "to": "postgres", "label": "当前用户标题子串匹配" },
+    { "id": "conversation-search-checkpoint", "from": "conversation-search", "to": "checkpoint", "label": "筛选最近 100 个线程" },
+    { "id": "conversation-search-agent", "from": "conversation-search", "to": "agent", "label": "逐会话 get_state 读取消息" },
     { "id": "agent-model", "from": "agent", "to": "model", "label": "模型调用", "variant": "emphasis", "fromSide": "top", "toSide": "bottom" },
     { "id": "agent-tools", "from": "agent", "to": "tools", "label": "工具调用" },
     { "id": "agent-checkpoint", "from": "agent", "to": "checkpoint", "label": "保存 / 恢复状态", "fromSide": "top", "toSide": "bottom" },
     { "id": "agent-memory", "from": "agent", "to": "memory", "label": "注入 / 保存长期记忆", "fromSide": "bottom", "toSide": "top" },
-    { "id": "tools-knowledge", "from": "tools", "to": "knowledge", "label": "search_knowledge_base", "fromSide": "right", "toSide": "left" },
+    { "id": "tools-knowledge", "from": "tools", "to": "knowledge", "label": "search_knowledge_base" },
     { "id": "tools-memory", "from": "tools", "to": "memory", "label": "memory tools", "fromSide": "bottom", "toSide": "left" },
     { "id": "api-postgres", "from": "api", "to": "postgres", "label": "用户 / 会话业务数据" },
-    { "id": "web-rag", "from": "web", "to": "rag", "label": "上传资料", "variant": "dashed", "fromSide": "bottom", "toSide": "left" },
+    { "id": "api-rag-upload", "from": "api", "to": "rag", "label": "POST /documents → ingest_file", "variant": "dashed", "fromSide": "bottom", "toSide": "left" },
     { "id": "rag-embedding", "from": "rag", "to": "embedding", "label": "批量 embedding", "fromSide": "right", "toSide": "left" },
     { "id": "rag-knowledge", "from": "rag", "to": "knowledge", "label": "提交文档与 chunks", "fromSide": "right", "toSide": "left" },
     { "id": "embedding-knowledge", "from": "embedding", "to": "knowledge", "label": "向量查询 / 写入", "variant": "dashed", "fromSide": "bottom", "toSide": "top" }
@@ -161,7 +234,7 @@
     {
       "dot": "cyan",
       "title": "聊天主链路",
-      "items": ["JWT 保护聊天与资料接口", "Agent 负责模型、工具和人工审批编排", "普通与 SSE 流式聊天共用 LangGraph 状态"]
+      "items": ["Web 界面是单个 web/index.html：左侧为同页职责拆分，不代表独立部署模块", "统一请求函数附加 Bearer Token 并处理失效登录；/api 由 web.dev_server 转发到 FastAPI", "聊天以 Fetch 读取 SSE 流；资料、会话、角色和设置通过同一 API 请求层访问", "dev_server 同时托管页面与静态资源，并透明转发上游流式响应"]
     },
     {
       "dot": "emerald",
@@ -172,6 +245,11 @@
       "dot": "rose",
       "title": "边界说明",
       "items": ["图展示源码中已确认的调用与存储关系", "模型与 embedding 是配置的 OpenAI-compatible 外部服务", "工作区当前有未提交的“问题清单”变更，但未作为证据"]
+    },
+    {
+      "dot": "amber",
+      "title": "会话搜索",
+      "items": ["标题按子串匹配，支持单字查询", "内容检索当前用户最近 100 个会话中的用户与助手文本，跳过工具消息和图片占位", "结果按更新时间排序，最多返回 50 条；内容命中时附带上下文片段"]
     }
   ]
 }

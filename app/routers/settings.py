@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import SessionLocal, get_db
+from app.llm import model_settings
 from app.models import User, UserModelConfig
-from app import model_settings
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 

@@ -6,8 +6,8 @@ import pytest
 from fastapi import HTTPException
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
 
-from app.api import _prepare_regeneration
-from app.chat_streams import CANCELLED_EVENT, ChatRun, ChatStreamRegistry
+from app.runtime.chat_streams import CANCELLED_EVENT, ChatRun, ChatStreamRegistry
+from app.services.chat_service import prepare_regeneration
 
 
 def test_pause_resume_reports_last_sent_cursor():
@@ -56,7 +56,7 @@ def test_regeneration_removes_last_user_turn_before_replaying():
     agent = AsyncMock()
     agent.aget_state.return_value = snapshot
 
-    assert asyncio.run(_prepare_regeneration(agent, {})) == "question"
+    assert asyncio.run(prepare_regeneration(agent, {})) == "question"
     removed = agent.aupdate_state.call_args.args[1]["messages"]
     assert [message.id for message in removed] == ["user-1", "assistant-1"]
     assert all(isinstance(message, RemoveMessage) for message in removed)
@@ -75,7 +75,7 @@ def test_regeneration_refuses_to_repeat_memory_write_side_effect():
     agent.aget_state.return_value = SimpleNamespace(values={"messages": messages})
 
     with pytest.raises(HTTPException) as error:
-        asyncio.run(_prepare_regeneration(agent, {}))
+        asyncio.run(prepare_regeneration(agent, {}))
 
     assert error.value.status_code == 409
     agent.aupdate_state.assert_not_called()

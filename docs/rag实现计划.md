@@ -96,7 +96,7 @@ agent
 - 权限过滤：`scope=='global' OR (scope=='private' AND owner_id==user_id)`。`user_id` 来自调用方（工具里取自 runtime），**不是工具参数，模型无法伪造**。
 - 阈值 `dist <= 0.6` 下推到 SQL；`order_by(dist)` 升序（距离小=相似）；`limit(top_k)`。
 
-**Agent 集成**（`app/agent/bot.py`）：
+**Agent 集成**（`app/agents/bot.py`）：
 - `BASE_PROMPT` 加了检索触发说明：用户问教材/课件/上传资料时**必须**调 `search_knowledge_base`，不得凭空编造；引用时若片段带页码应说明来源。
 - 加了 `ToolCallLimitMiddleware(tool_name="search_knowledge_base", thread_limit=10, run_limit=3, exit_behavior="continue")`。
 - 工具已注册进 `app/tools/__init__.py` 的 `tools` 列表；`api.py` 已 `include_router(documents.router)`。
@@ -181,8 +181,9 @@ tests/test_rag.py
 app/models.py            加 Document/DocumentChunk + User.is_admin
 app/memory/long_term.py  改用共享 embedding 客户端
 app/tools/__init__.py    注册 search_knowledge_base
-app/api.py               注册 documents router
-app/agent/bot.py         prompt + 限流
+app/api.py               装配并注册 routers
+app/services/chat_service.py / chat_stream_service.py   构建 payload 与流式调用
+app/agents/bot.py        prompt + 限流
 app/db_init.py           建 vector 扩展 + is_admin 迁移
 app/config.py            加 max_upload_bytes
 tests/conftest.py        upload/track_document fixture + 清理

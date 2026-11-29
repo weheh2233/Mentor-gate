@@ -239,8 +239,8 @@ uni-app 编译时会把它们改写成 `uni-input` / `uni-textarea`（组件元�
 ## 七、v2 更新内容
 
 v2 的前端从 61 KB 涨到 122 KB，新增了五个区域。移植时**全部按本仓库后端的
-真实实现**对齐（契约逐条读自 `app/api.py`、`app/routers/auth.py`、
-`app/routers/settings.py`、`app/chat_streams.py`），而不是照 `接口文档.md`，
+真实实现**对齐（契约逐条读自 `app/routers/`、`app/schemas/`、
+`app/runtime/chat_streams.py`），而不是照 `接口文档.md`，
 因为文档有多处滞后。
 
 ### 新增的界面
@@ -345,7 +345,7 @@ v2 的前端从 61 KB 涨到 122 KB，新增了五个区域。移植时**全部�
   页面里已有对应提示。
 - **PATCH**：小程序的 `wx.request` 不支持 PATCH，会话改名/收藏标签/角色切换/
   角色编辑/默认角色在 MP 上走 PUT（后端同时注册了 PUT 别名）。
-- **流式暂停/停止**：`app/chat_streams.py` 的状态在进程内存里，多 worker 部署
+- **流式暂停/停止**：`app/runtime/chat_streams.py` 的状态在进程内存里，多 worker 部署
   时需要单 worker 或粘性会话，否则暂停/停止可能返回 404（前端会当成“这一轮已结束”）。
 - **胶囊避让**：小程序自定义导航会按 `getMenuButtonBoundingClientRect()` 的真实
   位置给顶栏留空间（`--capsule-space`）；换基础库/机型后如果仍有遮挡，先检查

@@ -42,16 +42,16 @@
 
 | 能力 | 位置 | 现状 | 在新架构中的用途 |
 |---|---|---|---|
-| Agent 构建 | `app/agent/bot.py` 的 `get_agent` | create_agent + 全部 middleware + 动态 system prompt | 直接变成 Mentor 子图，不重写 |
+| Agent 构建 | `app/agents/bot.py` 的 `get_agent` | create_agent + 全部 middleware + 动态 system prompt | 直接变成 Mentor 子图，不重写 |
 | 文档检索 | `app/rag/retrieval.py` 的 `search_knowledge` | 向量检索、scope 权限过滤、页码/幻灯片定位、相似度分数 | DocResearcher 直接调用 |
 | 文档工具 | `app/tools/rag_tools.py` | 给模型用的 `search_knowledge_base` | Mentor 保留该工具，另加 DocResearcher 节点 |
 | 长期记忆 | `app/memory/long_term.py` | PostgresStore，`users/{id}/profile` 与 `users/{id}/memories` 两个命名空间 | Mentor 继续使用；后续可加 `learning` 命名空间 |
 | 会话持久化 | `app/memory/short_term.py` | Postgres checkpointer（同步 + 异步） | 新图直接复用，不改 |
-| 流式与暂停 | `app/api.py` 的 `chat_stream`、`app/chat_streams.py` | 生产者/消费者队列、SSE 编码、暂停恢复取消 | 保留队列和 SSE 层，只换“生产者内部的 agent” |
+| 流式与暂停 | `app/routers/chat.py`、`app/services/chat_stream_service.py`、`app/runtime/chat_streams.py` | 生产者/消费者队列、SSE 编码、暂停恢复取消 | 保留队列和 SSE 层，只换“生产者内部的 agent” |
 | 前端 SSE 解析 | `uniapp-frontend/.../utils/stream.ts` | 认 started/delta/done/cancelled/error/approval，未知 type 直接忽略 | 新增事件天然向后兼容，前端可后改 |
 | 测试基础 | `tests/conftest.py` | 真实 DB、清库、注册/上传/对话 fixture | 集成测试继续用 |
 
-**不要改动的部分**：`app/rag/*`、`app/memory/*`、`app/chat_streams.py`、`app/models.py`（第一阶段不新增表）。
+**不要改动的部分**：`app/rag/*`、`app/memory/*`、`app/runtime/chat_streams.py`、`app/models.py`（第一阶段不新增表）。
 
 ---
 
@@ -189,7 +189,7 @@
 
 **验收**：
 
-- 问“chat_stream 在哪定义”，应定位到 `app/api.py` 的对应函数附近。
+- 问“chat_stream 在哪定义”，应定位到 `app/routers/chat.py` 和 `app/services/chat_stream_service.py`。
 - 问“项目目录结构”，应返回顶层目录和主要子包。
 - 故意请求 `../../etc/passwd` 或 `.env`，必须被拒绝。
 
@@ -283,7 +283,7 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 
 ### Phase 0：骨架与路由（不改现有行为）
 
-- 新增 `app/agents/` 包，先放状态定义、路由规则、事件辅助函数。
+- 在已有的 `app/agents/` 包下新增状态定义、路由规则、事件辅助函数（当前单 agent 在 `bot.py`）。
 - `app/config.py` 增加：仓库根目录、Scout 模型名、审核开关、最大修订次数。
 - 路由规则写成**纯函数**，不依赖模型、不依赖数据库，方便单测。
 - 单测放在 `unit_tests/` 而不是 `tests/`，因为 `tests/conftest.py` 会自动初始化真实数据库，纯单测不该依赖它。
@@ -293,7 +293,7 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 ### Phase 1：核心图链路
 
 - 新增代码工具与沙箱；新增 CodeScout、DocResearcher、Supervisor、Mentor 包装节点；组装 StateGraph。
-- API 的 lifespan 构建新图，替换原来的单个 agent；`chat_stream` 的生产者改为调用新图；`chat_resume` 同步切换。
+- `app/api.py` 的 lifespan 构建新图，替换原来的单个 agent；`app/services/chat_stream_service.py` 的生产者改为调用新图；`app/routers/chat.py` 的 `chat_resume` 同步切换。
 - 先做三项技术验证：Mentor 子图能否拿到 store/context；HITL 中断是否照常；流式 metadata 的节点标识。
 - 验证通过前不要合并到主链路，可以先写一个独立脚本或临时接口。
 

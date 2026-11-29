@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "0a5180c8-b179-4ee4-8c4f-fdd874dc343b",
+  "receiptId": "7d3cc1d7-dc45-4051-9eca-cfc4562b2759",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
   "input": "D:\\Pycharm\\Pycharm_Projects\\AI-bot\\.archify\\architecture-ai-bot-20261019-154500\\candidate.json",
   "output": "D:\\Pycharm\\Pycharm_Projects\\AI-bot\\.archify\\architecture-ai-bot-20261019-154500\\ai-bot-architecture.html",
   "specification": {
-    "sha256": "df1e6a3a8534b9a50616fb5b34c133fa7ddcf4c5ff6cde3e6b5a58d53bed48e8",
-    "bytes": 6996
+    "sha256": "35f32c3f02317f57f502e23ab8cf8018f82143d207a755984ac95fe761368969",
+    "bytes": 11454
   },
   "artifact": {
-    "sha256": "6f59359844c4914f2febfe3d67bfbfef8646625bfa2a4adabb7398f95c01a212",
-    "bytes": 842631
+    "sha256": "74926952d3f925ec513bbf92ad4edad3796c716e85fa84a2aebc3dcad50fc86b",
+    "bytes": 869164
   }
 }

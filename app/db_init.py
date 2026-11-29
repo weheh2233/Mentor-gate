@@ -5,7 +5,7 @@
 """
 from sqlalchemy import inspect, select, text
 from app import models  # noqa: F401  导入以把模型注册到 Base.metadata
-from app.conversation_search import sync_title_terms
+from app.services.conversation_search import sync_title_terms
 from app.database import Base, SessionLocal, engine
 from app.models import Conversation, Persona
 

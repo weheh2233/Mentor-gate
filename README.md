@@ -78,23 +78,30 @@ flowchart LR
 ```text
 AI-bot/
 ├── app/
-│   ├── agent/              # Agent、动态提示词和中间件
+│   ├── agents/             # Agent 构建、动态提示词和中间件
+│   ├── llm/                # 个人模型配置与 HTTP 传输
+│   ├── mcp/                # 外部 MCP 工具加载
 │   ├── memory/             # 短期记忆与长期记忆
 │   ├── rag/                # 文档解析、切分、入库与检索
-│   ├── routers/            # 认证与文档接口
-│   ├── tools/              # Agent 可调用工具
-│   ├── api.py              # FastAPI 主入口与会话接口
+│   ├── routers/            # HTTP 接口（认证、文档、设置、角色、会话、聊天）
+│   ├── runtime/            # 流式生成任务与暂停/恢复/取消控制
+│   ├── schemas/            # 请求/响应模型（DTO）
+│   ├── services/           # 业务逻辑（角色、会话、聊天、流式）
+│   ├── tools/              # Agent 可调用工具（时间、记忆、RAG、联网）
+│   ├── api.py              # FastAPI 装配入口（lifespan、路由注册）
 │   ├── auth.py             # JWT 与密码处理
 │   ├── db_init.py          # 幂等数据库初始化
 │   ├── embeddings.py       # 共享 Embedding 客户端
 │   └── models.py           # SQLAlchemy 数据模型
+├── docs/                   # 设计、接口与实施文档
 ├── uniapp-frontend/
 │   └── ai-bot-uniapp/      # uni-app 多端前端（H5 / 微信小程序 / App）
 ├── web/
 │   ├── assets/             # 头像与前端依赖
 │   ├── dev_server.py       # 静态页面服务与同源 API 代理
 │   └── index.html          # 原生网页端应用
-├── tests/                  # 认证、会话、记忆与 RAG 测试
+├── tests/                  # 集成测试（真实数据库）
+├── unit_tests/             # 单元测试（不连数据库）
 ├── Dockerfile              # 后端镜像
 ├── web/Dockerfile          # 前端镜像
 ├── docker-compose.yml      # 前端、后端、数据库编排

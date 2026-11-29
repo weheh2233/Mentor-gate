@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from app.api import _persona_for_thread
+from app.services.persona_service import persona_for_thread
 
 
 class Result:
@@ -25,7 +25,7 @@ def test_explicit_persona_wins_over_account_default_for_new_thread():
     db.execute.side_effect = [Result(None), Result(selected)]
     user = SimpleNamespace(id=7, default_persona_id=2)
 
-    assert _persona_for_thread(db, user, "new-thread", preferred_persona_id=1) == (
+    assert persona_for_thread(db, user, "new-thread", preferred_persona_id=1) == (
         "显式选择",
         "角色定位：role\n语气：tone",
     )
@@ -48,7 +48,7 @@ def test_existing_conversation_persona_wins_over_account_default():
     ]
     user = SimpleNamespace(id=7, default_persona_id=2)
 
-    assert _persona_for_thread(db, user, "existing-thread") == (
+    assert persona_for_thread(db, user, "existing-thread") == (
         "会话角色",
         "角色定位：role\n语气：tone",
     )
@@ -65,7 +65,7 @@ def test_conversation_prompt_uses_saved_snapshot():
     )
     user = SimpleNamespace(id=7, default_persona_id=2)
 
-    assert _persona_for_thread(db, user, "snapshotted-thread") == (
+    assert persona_for_thread(db, user, "snapshotted-thread") == (
         "旧角色名",
         "旧角色提示词",
     )

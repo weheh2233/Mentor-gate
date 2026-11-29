@@ -6,13 +6,13 @@ from types import SimpleNamespace
 from langchain_core.runnables import RunnableLambda
 from langchain_core.tracers.context import collect_runs
 
-from app.api import _config
+from app.services.chat_service import build_chat_config
 
 
 def test_chat_config_adds_langsmith_thread_metadata_without_identity_data():
     user = SimpleNamespace(id=7, username="private-name")
 
-    config = _config(
+    config = build_chat_config(
         user,
         "browser-thread",
         run_name="ai-bot-chat-stream",
@@ -31,7 +31,7 @@ def test_chat_config_adds_langsmith_thread_metadata_without_identity_data():
 def test_langchain_receives_run_name_tags_and_metadata():
     async def scenario():
         runnable = RunnableLambda(lambda value: value)
-        config = _config(
+        config = build_chat_config(
             SimpleNamespace(id=7),
             "browser-thread",
             run_name="ai-bot-chat-stream",
