@@ -4,7 +4,7 @@
 Agent，通过 PostgreSQL/pgvector 持久化会话、长期记忆与文档向量，并提供
 RAG 检索、工具调用、人工审批、流式对话和多用户隔离能力。
 
-本项目既是可运行的课程设计，也是一个用于学习 LangChain/LangGraph 核心能力的
+本项目既是一个可运行的生产级学习助手，也是一个用于学习 LangChain/LangGraph 核心能力的
 完整实践：从模型接入、上下文工程、记忆系统和 RAG，到 API、前端、测试与 Docker
 部署均包含在同一仓库中。
 
@@ -374,7 +374,7 @@ docker compose down
 docker compose down -v
 ```
 
-## 答辩演示建议
+## 面试演示建议
 
 1. 注册用户并进行一轮普通对话，展示流式 Markdown 回复。
 2. 明确要求 Agent 记住一条信息，展示人在回路审批弹窗。
@@ -386,7 +386,7 @@ docker compose down -v
 8. 切换到另一个账号，展示会话、记忆和私有文档隔离。
 9. 打开 Swagger，说明接口、SSE、数据库表和 Docker 服务结构。
 
-答辩现场需要网络访问模型与 Embedding API；建议提前构建镜像、确认三个容器均为
+面试演示现场需要网络访问模型与 Embedding API；建议提前构建镜像、确认三个容器均为
 `healthy`，并准备手机热点作为备用网络。
 
 ## 常见问题
