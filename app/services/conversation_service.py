@@ -351,7 +351,7 @@ def search_conversations(
     """按标题和聊天内容搜索当前用户的会话（最近 100 个）。
 
     标题走子串匹配，天然支持单字；内容扫描当前用户最近会话的 checkpoint，
-    忽略图片占位和工具消息。课设规模下足够快，会话量增大后应改为全文索引表。
+    忽略图片占位和工具消息。当前规模下足够快，会话量增大后应改为全文索引表。
     """
     normalized_query = unicodedata.normalize("NFKC", q).casefold().strip()
     if not normalized_query:

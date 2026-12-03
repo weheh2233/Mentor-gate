@@ -69,16 +69,40 @@ Phase 0 路由规则：`plan > both > code > doc > chat`；含糊消息返回 `n
 
 1. Phase A：迁移、`storage.py`、`jobs.py` 已完成；下一步 `worker.py` 循环 + 上传改 202/状态查询/删除清原文件；
 2. Phase B：MinerU parser 适配 + 父子块 `chunker`（用户实现，Claude 给骨架/测试）；
-3. Phase C：indexer + reindex；
+3. Phase C：indexer + reindex（应用层 jieba + `search_text`/tsvector/GIN；Milvus 已评估并否决，见 0.7 与 `docs/ADR-001-为何不采用Milvus.md`）；
 4. Phase D：hybrid retrieval + ACL；
 5. 之后回到多 Agent：Supervisor、Mentor 包装、Critic、Planner、Handoff。
 
 ### 0.5 演示环境（暂不展开）
 
-- 已把当前库逻辑复制为 `ai_bot_demo`（同 `ai-bot-postgres` 容器，独立数据库），供课设演示；
+- 已把当前库逻辑复制为 `ai_bot_demo`（同 `ai-bot-postgres` 容器，独立数据库），供演示；
 - `docker-compose.demo.yml` 使用现有镜像，只改 `DATABASE_URL` 到 `ai_bot_demo`；
 - 今晚的开发只改 `ai_bot`，不要对 `ai_bot_demo` 跑新迁移；
 - Docker/WSL 网络问题已临时修复，细节不在本计划展开。
+
+### 0.6 2026-12-03 同步：Phase A/B 完成
+
+> 详细交接见 `docs/HANDOFF-2026-12-03.md`。提交 `909257e`（未 push）。
+
+- **Phase A 收尾**：`worker.py` 消费循环、上传改 202、状态查询、删除清原文件全部完成；
+  `storage.original_file_path()` 供 MinerU 使用。
+- **Phase B 完成并接线**：
+  - `parser/base.py` 数据契约；`parser/local.py` 处理 txt/md；`parser/mineru.py` 调 V1 Tasks API；
+  - `chunker.py` 父子块切分完成：父块按标题+token 上限、子块切片/overlap/页边界、表格/代码整块；
+  - `pipeline.py` 已从旧 loader/splitter 切到新链路：只给子块 embedding，父块 `embedding=NULL`，父块先 flush 再回填子块 `parent_chunk_id`；
+  - 表格从 `structured_content.json` 取 Markdown，meta 带 `table/rows/cols/cross_page`。
+- **MinerU 实测**：结果 zip；表格在 middle 是 HTML、structured 是 Markdown；同 sha256 去重时不返回 upload 链接；docx/pptx 原生格式走 flash；pptx 有嵌套 span（已处理）。
+- **测试**：单测 98 条、RAG 集成 11 条通过。
+- **下一步**：Phase C indexer（jieba `search_text` + tsvector + GIN + reindex + embedding 缓存，迁移 `0003` 只跑 `ai_bot`）。
+
+### 0.7 2026-12-03 技术选型：评估 Milvus 后决定不采用
+
+> 记录见 `docs/ADR-001-为何不采用Milvus.md`。
+
+- 曾评估 Milvus 2.5（内置 BM25、`hybrid_search`、`chinese/jieba` analyzer），拟替代 PG 的全文 + 向量检索。
+- 最终否决：万级 chunk 下 pgvector 足够；PG 在同一引擎、同一事务内完成权限过滤与向量排序，无双写；Milvus 增加 etcd/MinIO 与补偿复杂度。
+- Phase C 维持原方案：应用层 jieba → `search_text` → `tsvector` 生成列 → GIN；Phase D 用 SQL 手写 RRF 融合 dense + lexical。
+- 原则：技术选型以“合适”为准，不以组件规模为准；面试可讲清取舍。
 
 ---
 

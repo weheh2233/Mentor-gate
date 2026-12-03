@@ -257,7 +257,7 @@ class DocumentChunk(Base):
             "(scope = 'private' AND owner_id IS NOT NULL)",
             name="ck_chunks_scope_owner",
         ),
-        # HNSW：空表即可建、无需训练，适合课设规模。余弦距离索引。
+        # HNSW：空表即可建、无需训练，适合当前规模。余弦距离索引。
         Index(
             "ix_chunks_embedding_hnsw",
             "embedding",
