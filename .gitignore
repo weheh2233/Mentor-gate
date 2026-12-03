@@ -7,6 +7,11 @@ __pycache__/
 *.egg-info/
 *.py[cod]
 uploads/
+# RAG 原始上传文件（不进版本库）
+data/rag/
+# MinerU 运行时锁与上传缓存
+.mineru-service.lock
+blobs/
 .superdesign/
 .archify/architecture-*/review-*/
 .archify/architecture-*/candidate.pre-*.json

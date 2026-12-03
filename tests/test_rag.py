@@ -20,12 +20,39 @@ def test_retrieval_hits_private_document(register, upload):
     uid, token, _ = register()
     marker = f"彗星{uuid.uuid4().hex[:6]}"
     r = upload(token, "note.txt", _body(marker), scope="private")
-    assert r.status_code == 200, r.text
+    assert r.status_code == 202, r.text
 
     with SessionLocal() as db:
         hits = search_knowledge(db, query="这个文件记录的关键事实是什么", user_id=uid)
     assert hits, "私有文档应能检索到"
     assert any(marker in h["content"] for h in hits)
+
+
+def test_upload_returns_pending_then_status_ready(register, upload, client):
+    """上传返回 202 + pending 快照；worker 处理完后状态查询能读到 ready。"""
+    _uid, token, _ = register()
+    r = upload(token, "note.txt", _body("状态"), scope="private")
+    assert r.status_code == 202, r.text
+    # 响应体是上传瞬间的快照，此时还没开始解析
+    assert r.json()["status"] == "pending"
+    doc_id = r.json()["id"]
+
+    headers = {"Authorization": f"Bearer {token}"}
+    r2 = client.get(f"/documents/{doc_id}", headers=headers)
+    assert r2.status_code == 200
+    assert r2.json()["status"] == "ready"
+    assert r2.json()["chunk_count"] > 0
+
+
+def test_private_document_status_hidden_from_others(register, upload, client):
+    """别人的私有文档，状态查询返回 404，不暴露存在性。"""
+    _uid_a, token_a, _ = register()
+    _uid_b, token_b, _ = register()
+    r = upload(token_a, "secret.txt", _body("私密"), scope="private")
+    doc_id = r.json()["id"]
+
+    headers_b = {"Authorization": f"Bearer {token_b}"}
+    assert client.get(f"/documents/{doc_id}", headers=headers_b).status_code == 404
 
 
 def test_private_document_isolated_between_users(register, upload):
@@ -58,7 +85,7 @@ def test_global_document_visible_to_all(register, upload, track_document, client
 
     marker = f"教材{uuid.uuid4().hex[:6]}"
     r = upload(token_admin, "book.txt", _body(marker), scope="global")
-    assert r.status_code == 200, r.text
+    assert r.status_code == 202, r.text
 
     # 另一个普通用户检索
     uid_other, _, _ = register()
@@ -68,7 +95,7 @@ def test_global_document_visible_to_all(register, upload, track_document, client
 
 
 def test_pdf_chunk_carries_page_number(register, upload):
-    """PDF 的 chunk 带页码定位（loader 按页分段）。"""
+    """PDF 走父子块链路：子块带页码，并能回指自己的父块。"""
     from app.database import SessionLocal
     from app.models import DocumentChunk
 
@@ -80,17 +107,54 @@ def test_pdf_chunk_carries_page_number(register, upload):
         page = doc.new_page()
         page.insert_text((72, 72), f"第{i + 1}页内容。" * 40)
     r = upload(token, "book.pdf", doc.tobytes(), scope="private")
-    assert r.status_code == 200, r.text
+    assert r.status_code == 202, r.text
     doc_id = r.json()["id"]
 
     with SessionLocal() as db:
-        metas = [
-            c.meta
-            for c in db.query(DocumentChunk).filter_by(document_id=doc_id).all()
-        ]
-    pages = {m["page_number"] for m in metas if m}
-    assert pages, "PDF chunk 应带页码"
-    assert all(p in {1, 2, 3} for p in pages)
+        parents = (
+            db.query(DocumentChunk)
+            .filter_by(document_id=doc_id, chunk_kind="parent")
+            .all()
+        )
+        children = (
+            db.query(DocumentChunk)
+            .filter_by(document_id=doc_id, chunk_kind="child")
+            .all()
+        )
+
+    assert parents, "PDF 应切出父块"
+    assert children, "PDF 应切出子块"
+
+    pages = {child.page for child in children if child.page}
+    assert pages, "PDF 子块应带页码"
+    assert pages <= {1, 2, 3}
+
+    parent_ids = {parent.id for parent in parents}
+    assert all(child.parent_chunk_id in parent_ids for child in children)
+
+
+def test_delete_document_removes_original_file(register, upload, client):
+    """删除文档时，DB 记录和原始文件都要清掉，避免磁盘泄漏。"""
+    import pytest
+
+    from app.database import SessionLocal
+    from app.models import Document
+    from app.rag import storage
+
+    _uid, token, _ = register()
+    r = upload(token, "note.txt", _body("待删除"), scope="private")
+    doc_id = r.json()["id"]
+
+    with SessionLocal() as db:
+        relative = db.get(Document, doc_id).original_path
+    assert relative, "上传后应记录原始文件路径"
+
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.delete(f"/documents/{doc_id}", headers=headers).status_code == 204
+
+    # 文件已被清掉，再读会抛 StorageError
+    with pytest.raises(storage.StorageError):
+        storage.read_original(relative)
 
 
 def test_unsupported_format_rejected(register, upload):
@@ -119,7 +183,7 @@ def test_agent_retrieves_and_answers(register, upload, chat):
     _uid, token, _ = register()
     marker = f"紫罗兰{uuid.uuid4().hex[:6]}"
     r = upload(token, "plan.txt", _body(marker), scope="private")
-    assert r.status_code == 200, r.text
+    assert r.status_code == 202, r.text
 
     reply = chat(token, "根据我上传的文档，里面记录的关键事实是什么？", f"t-{uuid.uuid4().hex[:8]}")
     assert marker in reply, f"回答未引用文档内容：{reply}"

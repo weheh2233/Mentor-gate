@@ -12,9 +12,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.agents.bot import get_agent
+from app.config import settings
 from app.mcp import load_mcp_tools
 from app.memory.long_term import store_context
 from app.memory.short_term import async_checkpointer_context, checkpointer_context
+from app.rag.worker import start_worker_thread, stop_worker_thread
 from app.routers import (
     auth,
     chat,
@@ -33,16 +35,28 @@ async def lifespan(app: FastAPI):
     # MCP 工具只能在异步环境加载；单个服务失败返回空列表，不阻塞启动。
     mcp_tools = await load_mcp_tools()
     app.state.mcp_tools = mcp_tools
+
+    # RAG worker 默认独立进程运行；开发时可用 RAG_WORKER_ENABLED=true 进程内启动。
+    worker_stop = worker_thread = None
+    if settings.rag_worker_enabled:
+        worker_stop, worker_thread = start_worker_thread(
+            settings.rag_worker_poll_interval
+        )
+
     # 连接池在应用启动时建立，关闭时释放，绝不能放在请求里
-    with checkpointer_context() as checkpointer, store_context() as store:
-        async with async_checkpointer_context() as async_checkpointer:
-            # 注册同步连接 saver 的 agent 和异步 saver 的 agent
-            app.state.agent = get_agent(checkpointer, store, extra_tools=mcp_tools)
-            app.state.async_agent = get_agent(
-                async_checkpointer, store, async_mode=True, extra_tools=mcp_tools
-            )
-            yield
-# yield 下没内容代表：这个生命周期没有需要在关闭时处理的逻辑
+    try:
+        with checkpointer_context() as checkpointer, store_context() as store:
+            async with async_checkpointer_context() as async_checkpointer:
+                # 注册同步连接 saver 的 agent 和异步 saver 的 agent
+                app.state.agent = get_agent(checkpointer, store, extra_tools=mcp_tools)
+                app.state.async_agent = get_agent(
+                    async_checkpointer, store, async_mode=True, extra_tools=mcp_tools
+                )
+                yield
+    finally:
+        # 先停 worker，避免关闭连接池后它还在取任务
+        if worker_stop is not None and worker_thread is not None:
+            stop_worker_thread(worker_stop, worker_thread)
 
 
 app = FastAPI(title="AI-bot", lifespan=lifespan)

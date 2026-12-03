@@ -154,12 +154,40 @@ class Document(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
     chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    # --- 企业级入库元数据 ---
+    # pending/parsing/chunking/indexing/ready/failed；上传后由 worker 推进。
+    status: Mapped[str] = mapped_column(
+        String(16), default="pending", server_default=text("'pending'"), index=True
+    )
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 原始文件相对路径（RAG_DATA_DIR 下），重建索引/重解析都依赖它。
+    original_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # 文件内容 sha256，用于幂等与 embedding 缓存。
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
+    parse_engine: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    parse_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    ingested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
+    # passive_deletes=True：数据库外键已有 ON DELETE CASCADE，
+    # 让 ORM 不要逐行再删一遍，避免 "expected to delete N rows" 的警告。
     chunks: Mapped[list["DocumentChunk"]] = relationship(
-        back_populates="document", cascade="all, delete-orphan"
+        back_populates="document", cascade="all, delete-orphan", passive_deletes=True
+    )
+    jobs: Mapped[list["IngestionJob"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan", passive_deletes=True
     )
 
     __table_args__ = (
@@ -170,11 +198,18 @@ class Document(Base):
             "(scope = 'private' AND owner_id IS NOT NULL)",
             name="ck_documents_scope_owner",
         ),
+        CheckConstraint(
+            "status IN ('pending', 'parsing', 'chunking', 'indexing', 'ready', 'failed')",
+            name="ck_documents_status",
+        ),
     )
 
 
 class DocumentChunk(Base):
-    """文档切分后的片段 + 向量。scope/owner_id 反范式到这里，权限过滤免 join。"""
+    """文档切分后的父子块。父块只做上下文扩展，子块才参与向量检索。
+
+    scope/owner_id 反范式到这里，检索过滤时免 join。
+    """
 
     __tablename__ = "document_chunks"
 
@@ -182,20 +217,40 @@ class DocumentChunk(Base):
     document_id: Mapped[int] = mapped_column(
         ForeignKey("documents.id", ondelete="CASCADE"), index=True
     )
+    # 当前版本仍是"先切父块、再切子块"，父子块同表不同 kind。
+    chunk_kind: Mapped[str] = mapped_column(
+        String(8), default="child", server_default=text("'child'")
+    )
+    # 父块在本表内部编号；子块指向父块，父块删除时级联删子块。
+    parent_chunk_id: Mapped[int | None] = mapped_column(
+        ForeignKey("document_chunks.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    # 同一文档内按 kind 各自递增，避免父块/子块编号互相挤压。
     chunk_index: Mapped[int] = mapped_column(Integer)
     content: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[list[float]] = mapped_column(Vector(EMBED_DIMS))
+    # 父块不向量化，embedding 为 NULL；子块必须非空（由 indexer 保证）。
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBED_DIMS), nullable=True)
+    # 标题路径，如 ["第2章 系统配置", "2.3 数据库"]；引用展示和 embedding 前缀都用它。
+    heading_path: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    # 1-based 起始页；子块不跨页，父块可能跨页，结束页记在 meta.page_end。
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    token_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # 从 Document 冗余下来：'global' | 'private'；private 时 owner_id 即用户 id
     scope: Mapped[str] = mapped_column(String(16))
     owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # 不同格式的原文定位信息：PDF 页码、PPT 幻灯片号、DOCX 标题/段落、行号等
+    # 扩展信息：parent_offset、table/code/formula 标记、page_end 等
     meta: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     document: Mapped[Document] = relationship(back_populates="chunks")
 
     __table_args__ = (
-        # 一份文档内 chunk_index 唯一，防重复入库
-        UniqueConstraint("document_id", "chunk_index", name="uq_document_chunk_index"),
+        # 父子块各自编号后，(document_id, chunk_kind, chunk_index) 才唯一。
+        UniqueConstraint(
+            "document_id", "chunk_kind", "chunk_index",
+            name="uq_document_chunk_kind_index",
+        ),
+        CheckConstraint("chunk_kind IN ('parent', 'child')", name="ck_chunks_kind"),
         CheckConstraint("scope IN ('global', 'private')", name="ck_chunks_scope"),
         CheckConstraint(
             "(scope = 'global' AND owner_id IS NULL) OR "
@@ -210,4 +265,48 @@ class DocumentChunk(Base):
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
         Index("ix_chunks_scope_owner", "scope", "owner_id"),
+    )
+
+
+class IngestionJob(Base):
+    """文档入库任务队列。worker 用 FOR UPDATE SKIP LOCKED 领取。"""
+
+    __tablename__ = "ingestion_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    # pending/running/succeeded/failed
+    status: Mapped[str] = mapped_column(
+        String(16), default="pending", server_default=text("'pending'")
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, server_default=text("3"))
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    document: Mapped[Document] = relationship(back_populates="jobs")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'succeeded', 'failed')",
+            name="ck_ingestion_jobs_status",
+        ),
+        # 只给活跃状态建索引，claim 查询只关心 pending/running。
+        Index(
+            "ix_ingestion_jobs_active",
+            "status",
+            postgresql_where=text("status IN ('pending', 'running')"),
+        ),
     )

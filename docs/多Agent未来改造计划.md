@@ -1,6 +1,84 @@
 # 多 Agent 协同改造计划（详细执行说明）
 
 > 本文是给后续接手的开发者或 AI agent 看的执行说明书，描述「做什么、为什么、验收标准」，不提供可直接粘贴的代码。真正实现时按阶段推进，每阶段独立可运行、可验证。
+>
+> 配套文档：《架构演进升级计划.md》是本文的补充，提出五条“结构性加深”方向（可观测性、三层评估、能力边界、学习进度记忆、元控制）。**本文第十节给出其中哪些采纳、落在哪个 Phase、如何验收**；两者冲突时以本文第十节为准。
+> 数据接入与切块细节以项目根目录 `RAG父子块设计.md` 为准；本文 4.2 的旧简单实现已被第 0 节的企业级 RAG 方向替代。
+
+---
+
+## 0. 本次会话同步（2026-12-01）
+
+> 本节是 2026-11-29 ~ 12-01 会话的交接摘要。后续接手先读本节，再读后面的一~十节。
+> 一句话结论：Phase 0 与 CodeScout 已完成；DocResearcher 改为“企业级 RAG 重建”；Handoff 已提前验证；Phase A schema 已写并**已对 `ai_bot` 执行**。
+
+### 0.1 已完成
+
+| 模块 | 文件 | 状态 |
+|---|---|---|
+| 状态 / 路由 / 事件 / 配置 | `app/agents/state.py`、`router.py`、`events.py`、`app/config.py` | 完成；路由 25 条单测 |
+| CodeScout 只读沙箱 | `app/agents/code_tools.py` | 3 个工具；14 条单测 |
+| CodeScout agent | `app/agents/code_scout.py` | prompt + `parse_findings` + 节点；12 条单测 |
+| Handoff 能力验证 | `unit_tests/spike_handoff.py` | 5 项全部通过 |
+| 父子块设计 | `RAG父子块设计.md`（项目根目录） | 设计定稿，未实现 |
+| Phase A schema | `app/models.py`、`alembic.ini`、`alembic/env.py`、`alembic/versions/20261129_0001_phase_a.py` | 模型/迁移已写；已对 `ai_bot` 执行（`0001_phase_a` head） |
+| 原始文件存储 | `app/rag/storage.py` | 路径防穿越、原子写；10 条单测 |
+| Postgres 任务队列 | `app/rag/jobs.py` | claim/retry/stale 回收；8 条单测 |
+
+Phase 0 路由规则：`plan > both > code > doc > chat`；含糊消息返回 `needs_model=True`，Phase 1 再接模型兜底。
+`app/config.py` 新增加：`AGENT_CODE_REPO_ROOT`、`AGENT_SCOUT_MODEL`、`AGENT_VERIFY_ENABLED`、`AGENT_MAX_REVISIONS`。
+
+### 0.2 企业级 RAG 新方向（替代 4.2 的旧简单实现）
+
+- **旧的 `app/agents/doc_researcher.py` 和对应测试已删除**，不要在其上继续。
+- 方向：从“一次 dense top-k”改为完整入库链路：
+  原始文件落盘 → 异步 worker → 结构感知切块（父块/子块）→ dense + lexical 混合检索 → reranker（后续）→ 引用/拒答 → 评估集。
+- **MinerU 4.2.3 本地运行**（Windows conda）：
+  - 环境：`E:\MinicondaData\envs\mineru`；模型：`E:\MinicondaData\ai-cache\mineru-home\models`；
+  - GPU：ONNX DirectML + llama.cpp，**不需要 PyTorch**；`basic` 档 4 页扫描试卷约 68 秒；
+  - 输出 `docvortex.middle v2.0`：`pages[].blocks[]`，block 有 `type/index/bbox/content/level`；bbox 归一化；content span 含 `text/equation_inline`；
+  - 批量入库计划用常驻 `mineru-api` 的 V1 Tasks API：`POST /v1/tasks` → `PUT` 上传 → `GET /v1/tasks/{id}` → 下载 `result_url`；端口用 **8001**，避开 FastAPI 8000。
+- **原始文件**：本地磁盘卷，按 `document_id/version` 存放；没有原始文件就无法重解析。
+- **任务队列**：Postgres `ingestion_jobs` + `FOR UPDATE SKIP LOCKED`，不引入 Redis。
+- **Phase A schema**（已写并已对 `ai_bot` 执行）：
+  - `documents`：`status/error/original_path/content_hash/version/parse_engine/parse_version/page_count/language/updated_at/ingested_at`；
+  - 新表 `ingestion_jobs`；`document_chunks` 本阶段不动；
+  - 迁移版本 `0001_phase_a` head；后续迁移仍只跑 `ai_bot`，**不要对 demo 库跑新迁移**。
+- **父子块设计**（详见根目录 `RAG父子块设计.md`）：
+  - 父块：`parent_level=3`，超长在下一级标题/段落拆，第一版不做小父块合并；
+  - 子块：400 token、overlap 50，不跨父块、不跨页，表格不切；
+  - 父块 `embedding=NULL`，子块向量化；`parent_chunk_id` 关联；
+  - 检索：dense + lexical → RRF → 父块去重/扩展 → token 预算 3500，超预算围绕命中子块 ±300 token 截断。
+- **分工**：Claude 负责前置（环境、schema/迁移、接口契约、测试脚手架、评审）；**用户负责 RAG 核心实现**（parser/chunker/indexer/retrieval）。每个 Phase 先给带注释骨架和测试，不整段代写。
+
+### 0.3 Handoff 验证结论
+
+`unit_tests/spike_handoff.py` 已实测：
+
+1. 子图工具返回 `Command(goto="code_scout", graph=Command.PARENT)` 能跳到父图；
+2. `handoff_query`、`handoff_count` 能写入父图状态；
+3. 父图固定回边 `code_scout -> mentor` 可行；
+4. 工具里 `ToolRuntime.state["handoff_count"]` 能读到父图计数，第二次 handoff 被拦下，Scout 只执行一次；
+5. HITL 审批 resume 之后，`Command.PARENT` 跳转仍然生效。
+
+**必须处理的坑**：子图通过 `Command.PARENT` 跳出时，跳转前的 `AIMessage(tool_calls)` 不会回写父图，会留下孤儿 `ToolMessage`。实现时要在 `Command.update["messages"]` 中补回触发本次 handoff 的 `AIMessage`。
+
+**结论**：不需要降级为 Supervisor 重路由；Phase 4 Handoff 可延后实现，机制已经验证。
+
+### 0.4 当前待办
+
+1. Phase A：迁移、`storage.py`、`jobs.py` 已完成；下一步 `worker.py` 循环 + 上传改 202/状态查询/删除清原文件；
+2. Phase B：MinerU parser 适配 + 父子块 `chunker`（用户实现，Claude 给骨架/测试）；
+3. Phase C：indexer + reindex；
+4. Phase D：hybrid retrieval + ACL；
+5. 之后回到多 Agent：Supervisor、Mentor 包装、Critic、Planner、Handoff。
+
+### 0.5 演示环境（暂不展开）
+
+- 已把当前库逻辑复制为 `ai_bot_demo`（同 `ai-bot-postgres` 容器，独立数据库），供课设演示；
+- `docker-compose.demo.yml` 使用现有镜像，只改 `DATABASE_URL` 到 `ai_bot_demo`；
+- 今晚的开发只改 `ai_bot`，不要对 `ai_bot_demo` 跑新迁移；
+- Docker/WSL 网络问题已临时修复，细节不在本计划展开。
 
 ---
 
@@ -40,16 +118,16 @@
 
 ## 二、现有系统盘点（哪些能直接复用）
 
-| 能力 | 位置 | 现状 | 在新架构中的用途 |
-|---|---|---|---|
-| Agent 构建 | `app/agents/bot.py` 的 `get_agent` | create_agent + 全部 middleware + 动态 system prompt | 直接变成 Mentor 子图，不重写 |
-| 文档检索 | `app/rag/retrieval.py` 的 `search_knowledge` | 向量检索、scope 权限过滤、页码/幻灯片定位、相似度分数 | DocResearcher 直接调用 |
+| 能力 | 位置 | 现状 | 在新架构中的用途                         |
+|---|---|---|----------------------------------|
+| Agent 构建 | `app/agents/bot.py` 的 `get_agent` | create_agent + 全部 middleware + 动态 system prompt | 直接变成 Mentor 子图，不重写               |
+| 文档检索 | `app/rag/retrieval.py` 的 `search_knowledge` | 向量检索、scope 权限过滤、页码/幻灯片定位、相似度分数 | DocResearcher 把他彻底重投改造为企业级的RAG设计 |
 | 文档工具 | `app/tools/rag_tools.py` | 给模型用的 `search_knowledge_base` | Mentor 保留该工具，另加 DocResearcher 节点 |
 | 长期记忆 | `app/memory/long_term.py` | PostgresStore，`users/{id}/profile` 与 `users/{id}/memories` 两个命名空间 | Mentor 继续使用；后续可加 `learning` 命名空间 |
-| 会话持久化 | `app/memory/short_term.py` | Postgres checkpointer（同步 + 异步） | 新图直接复用，不改 |
-| 流式与暂停 | `app/routers/chat.py`、`app/services/chat_stream_service.py`、`app/runtime/chat_streams.py` | 生产者/消费者队列、SSE 编码、暂停恢复取消 | 保留队列和 SSE 层，只换“生产者内部的 agent” |
-| 前端 SSE 解析 | `uniapp-frontend/.../utils/stream.ts` | 认 started/delta/done/cancelled/error/approval，未知 type 直接忽略 | 新增事件天然向后兼容，前端可后改 |
-| 测试基础 | `tests/conftest.py` | 真实 DB、清库、注册/上传/对话 fixture | 集成测试继续用 |
+| 会话持久化 | `app/memory/short_term.py` | Postgres checkpointer（同步 + 异步） | 新图直接复用，不改                        |
+| 流式与暂停 | `app/routers/chat.py`、`app/services/chat_stream_service.py`、`app/runtime/chat_streams.py` | 生产者/消费者队列、SSE 编码、暂停恢复取消 | 保留队列和 SSE 层，只换“生产者内部的 agent”     |
+| 前端 SSE 解析 | `uniapp-frontend/.../utils/stream.ts` | 认 started/delta/done/cancelled/error/approval，未知 type 直接忽略 | 新增事件天然向后兼容，前端可后改                 |
+| 测试基础 | `tests/conftest.py` | 真实 DB、清库、注册/上传/对话 fixture | 集成测试继续用                          |
 
 **不要改动的部分**：`app/rag/*`、`app/memory/*`、`app/runtime/chat_streams.py`、`app/models.py`（第一阶段不新增表）。
 
@@ -155,14 +233,16 @@
 
 ### 4.2 DocResearcher（文档检索专家）
 
-**职责**：把用户问题转成检索查询，调用现有 `search_knowledge`，返回证据。不做解释。
+> **2026-12-01 更新**：本节旧的“直接调用 `search_knowledge`”的简单实现已删除。DocResearcher 改为**企业级 RAG 链路的消费端**，见第 0 节和项目根目录 `RAG父子块设计.md`。检索不再是单次 dense top-k，而是 dense + lexical + RRF + 父块扩展 + 引用。
+
+**职责**：把用户问题转成检索查询，调用检索接口，返回带定位和父块上下文的证据。不做解释。
 
 **实现要点**：
 
-- 复用 `app/rag/retrieval.py::search_knowledge`，它已经处理 global/private 权限、相似度阈值、页码定位。
+- Phase D 前先复用 `app/rag/retrieval.py::search_knowledge` 作为兼容包装，保证 `/chat` 不回归；Phase D 后切到 `search_knowledge_v2`（hybrid + ACL + 父块扩展）。
 - 可选增强：先用小模型把口语化问题改写成检索友好的查询（multi-query），但第一版先不做。
-- 返回结构统一为：文档标题、来源文件名、定位信息（页码/幻灯片号/标题路径）、片段内容、相似度。
-- 检索为空时明确返回“没有找到相关文档”，交给 Mentor 决定是追问还是说明没查到，不允许 Mentor 自行编造。
+- 返回结构统一为：文档标题、来源文件名、定位信息（页码/幻灯片号/标题路径）、子块片段、父块内容、相似度/融合分数。
+- 检索为空时返回空 findings，交给 Mentor 说明“文档中未找到”，不允许 Mentor 自行编造。
 
 **失败处理**：数据库或 embedding 异常时返回空结果并记录日志，不拖垮整轮对话。
 
@@ -285,7 +365,7 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 
 - 在已有的 `app/agents/` 包下新增状态定义、路由规则、事件辅助函数（当前单 agent 在 `bot.py`）。
 - `app/config.py` 增加：仓库根目录、Scout 模型名、审核开关、最大修订次数。
-- 路由规则写成**纯函数**，不依赖模型、不依赖数据库，方便单测。
+- 路由规则写成**纯函数**，不依赖模型、不依赖数据库，方便单测。后续加规则 + LLM 兜底
 - 单测放在 `unit_tests/` 而不是 `tests/`，因为 `tests/conftest.py` 会自动初始化真实数据库，纯单测不该依赖它。
 
 **验收**：路由单测覆盖代码/文档/计划/闲聊/混合五类；应用照常启动，聊天行为不变。
@@ -296,8 +376,17 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 - `app/api.py` 的 lifespan 构建新图，替换原来的单个 agent；`app/services/chat_stream_service.py` 的生产者改为调用新图；`app/routers/chat.py` 的 `chat_resume` 同步切换。
 - 先做三项技术验证：Mentor 子图能否拿到 store/context；HITL 中断是否照常；流式 metadata 的节点标识。
 - 验证通过前不要合并到主链路，可以先写一个独立脚本或临时接口。
+- 增强（详见 10.2）：CodeScout 已落地，本阶段补一层**能力边界中介**——工具执行前按 `current_agent` 校验能力清单，所有工具注册收敛到同一份清单，不再散落在提示词里。
 
-**验收**：文档问题、代码问题、综合问题三类都能正确路由并回答；暂停/取消/恢复仍然可用；旧会话能继续聊。
+**验收**：文档问题、代码问题、综合问题三类都能正确路由并回答；暂停/取消/恢复仍然可用；旧会话能继续聊；一次人为越权调用被能力边界拦截。
+
+### Phase 1.5：可观测性埋点（增强层，详见 10.4）
+
+- 不改变图逻辑，只增加埋点：Supervisor 路由、检索、CodeScout 工具调用、Mentor 模型调用、Critic 判定、回边次数各产出一条 span。
+- 在现有 LangSmith tracing 基础上扩展；不照抄补充文档里的工具名，若用 OTel 语义约定只保留稳定属性。
+- 全部埋点走开关与采样率，关闭后功能不变。
+
+**验收**：录制一次 `both` 路由的完整执行并回放，能读出“Supervisor 决策 → 两专家并行 → Mentor 汇合”的耗时分布与状态流转。
 
 ### Phase 2：Critic
 
@@ -306,24 +395,45 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 
 **验收**：人为让检索返回空，问一个文档中才有的问题，审核应拦截或标注未核实；正常问题不被误拦。
 
+### Phase 2.5：轨迹评估（增强层，详见 10.3）
+
+- 用测试断言检查“Agent 走的路对不对”：`doc` 不调 CodeScout、`code` 不调文档检索、`both` 两个专家真正并行、`chat` 不触检索、修订只针对被点名问题、Handoff 受上限约束。
+- 优先用 `timeline`、节点顺序、工具调用记录做断言，测试中可注入桩模型/桩工具，不依赖真实模型评分。
+
+**验收**：任意一条轨迹偏离预期都会让测试失败；正常路由的轨迹断言全绿。
+
 ### Phase 3：Planner
 
 - 新增规划节点和独立出口。
 - 可选：规划前调用 CodeScout 看目录结构。
+- 增强（详见 10.5）：新增 `users/{id}/learning_progress` 命名空间，Mentor 写、Planner 与 Supervisor 读；Planner 跳过已覆盖步骤，Supervisor 对薄弱概念优先 `both`。写入沿用 HITL 审批。
 
-**验收**：学习类问题返回结构化步骤，且不进入 Mentor/Critic。
+**验收**：学习类问题返回结构化步骤，且不进入 Mentor/Critic；再次规划能跳过已覆盖内容。
 
 ### Phase 4：Handoff
 
-- Mentor 增加转交工具，验证跨图跳转能力。
+> **2026-12-01 验证结果**：Handoff 机制已在 `unit_tests/spike_handoff.py` 提前验证通过：
+> `Command.PARENT` 能跳父图、父图状态能回写、固定回边可行、`handoff_count` 防循环生效、HITL resume 后跳转仍生效。
+> 实现注意：子图跳出时，跳转前的 `AIMessage(tool_calls)` 不会回写父图；要在 `Command.update["messages"]` 中补回触发消息，避免孤儿 `ToolMessage`。
+> 结论：不需要降级为 Supervisor 重路由；本 Phase 可延后到 RAG 链路稳定后再做。
+
+- Mentor 增加转交工具，封装已验证的 `Command.PARENT` 路径。
 - 不支持则降级为由 Supervisor 重路由，并在文档中记录原因。
 
-**验收**：Mentor 遇到纯代码定位问题时能转交 Scout，Scout 返回后 Mentor 继续组织回答。
+**验收**：Mentor 遇到纯代码定位问题时能转交 Scout，Scout 返回后 Mentor 继续组织回答；父图消息序列完整，没有孤儿工具消息。
+
+### Phase 4.5：元控制最小实验（可选，降级项，详见 10.6）
+
+- **不进入主链路**，默认开关关闭。只在 Planner 执行中允许一次“临时模式覆盖”（如从 `plan` 临时切到 `code` 补证据，完成后回到 `plan`），并记录覆盖前后的状态。
+- 若实验发现状态难以收敛，就只保留设计记录作为学习产出，不实现。
+
+**验收**：临时覆盖后回到 `plan` 上下文连续、不丢步骤；覆盖次数受硬上限约束。
 
 ### Phase 5：前端与测试
 
 - 前端解析 agent/citations/plan 事件，按角色区分气泡。
 - 补齐单测、集成测试、路由评估集。
+- 增强（详见 10.7）：加轻量逐轮在线评估——统计路由兜底率、Critic 拒绝率、HITL 触发率、工具错误率、修订次数分布，只观测不阻塞，新增事件向后兼容。
 - 更新 README/架构文档。
 
 **验收**：前端能看到“文档检索中/代码侦察中”的状态和引用来源；测试全绿。
@@ -338,6 +448,8 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 - 代码工具沙箱：路径穿越、敏感文件、超大文件、结果条数上限。
 - 状态 reducer：并行 findings 合并、messages 追加、修订计数。
 - Critic 输出解析：通过/不通过/超限三种路径。
+- 能力边界：每个 Agent 只能调用清单内工具；越权调用被拒绝并记为安全事件（10.2）。
+- 轨迹断言：路由 → 节点序列符合预期，用桩模型/桩工具执行，不调真实模型（10.3）。
 
 ### 6.2 集成测试（真实 DB，少量真实模型调用）
 
@@ -350,6 +462,8 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 - HITL：触发记忆写入审批，`/chat/resume` 正常。
 - 旧会话兼容：改造前创建，改造后继续。
 - 暂停/恢复/取消：沿用手动验证或现有测试。
+- 轨迹：`doc` 路由不出现 CodeScout 工具调用；`both` 两个专家的执行时间窗重叠（真并行）；`chat` 不触发检索工具。
+- 能力边界越权：构造一次越权调用，确认被拦截且记录安全事件。
 
 ### 6.3 需要记录的指标（用于学习对比，不追求生产级）
 
@@ -357,6 +471,16 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 - 代码定位准确率（问题 → 期望文件/行号）。
 - 引用准确率（引用是否真的支撑结论）。
 - 单轮平均 token 与耗时（对比单 agent 基线）。
+
+### 6.4 三层评估体系（增强层，详见 10.3 与 10.7）
+
+| 层 | 回答的问题 | 实现 | 位置 |
+|---|---|---|---|
+| 第一层：最终答案 | 答案对不对、引用是否支撑结论 | 6.3 的指标，作为回归基线 | 已有 |
+| 第二层：轨迹 | Agent 走的路对不对（是否走了多余步骤、并行是否真并行） | 测试断言，不依赖模型评分 | Phase 2.5 |
+| 第三层：逐轮在线 | 生产流量里是否有异常（兜底率、拒绝率飙升） | 轻量规则/小模型统计，只观测不阻塞 | Phase 5 |
+
+原则：最终答案评估必要但不充分；一个结论正确但走了 20 步、调了 3 次无关工具的请求，轨迹分数应不及格。
 
 ---
 
@@ -372,6 +496,9 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 | 并行分支状态冲突 | 并行跑一次 both | 退回串行执行 |
 | 路由误判 | 20 条评估集 | 默认 both 或 chat 兜底 |
 | 多 agent 成本翻倍 | 记录 token | Scout/Critic 用小模型，chat 路由跳过 Critic |
+| 能力清单与实际工具漂移（授权了但已删、注册了但未授权） | 清单与工具注册同源 + 启动自检 | 启动时校验每个注册工具都被授权、每个授权项都存在 |
+| 增强层拖慢主链路交付 | 每条增强是否独立可开关 | 主链路优先，增强项可延后或只写文档（如元控制） |
+| 可观测性引入额外依赖与开销 | 采样率、开关、对延迟的影响 | 关闭埋点后功能不变；依赖阻塞时退化为关键节点时间戳日志 |
 
 ---
 
@@ -431,7 +558,37 @@ Handoff 注意：Mentor 的工具里增加“转交代码侦察”的工具，�
 - SSE 事件需要适配 deepagents 的流式输出，把子 agent 的工具调用、待办更新转换成前端认识的事件类型。
 - 现有 HITL 审批要验证能否继续工作；如果不行，把审批移到图外层。
 
-### 8.7 一句话总结
+### 8.7 附：同期的 RAG 框架化选项（调包路线备忘）
+
+背景：当前 RAG（parser / 父子块 chunker / 混合检索）是手写实现，目的是在项目中吃透原理；长期方向是优先使用成熟框架，手写只是学习阶段的选择。如果第二阶段引入 deepagents 做 agent 编排层，检索层可以同期评估框架化——两者互不冲突，框架只藏在 DocResearcher 这个工具后面，对外接口不变。
+
+市场分层（只列与本项目相关的）：
+
+| 层 | 代表 | 与本项目的关系 |
+|---|---|---|
+| RAG 优先框架 | **LlamaIndex** | 最对口：`Node` / `NodeParser` / `IngestionPipeline` / `Retriever` 覆盖当前手写链路 |
+| 通用编排 | LangChain（已用）、Haystack | LangChain 的 RAG 组件分散、靠手工组合；Haystack 无必要引入 |
+| 平台型 | Dify、RAGFlow、FastGPT | 低代码/自托管知识库平台，和代码库形态不一致，仅作参考 |
+| 专项 | MinerU / Unstructured / Docling（解析）、GraphRAG（全局问题） | 解析已用 MinerU；GraphRAG 成本高，暂不考虑 |
+
+父子块的现成实现对照：
+
+| 实现 | 机制 | 备注 |
+|---|---|---|
+| LangChain `ParentDocumentRetriever` / `MultiVectorRetriever` | 子块存向量库，按 id 取父块 | 与现设计最接近；但无混合检索、无 token 预算截断，ACL 下推不便 |
+| LlamaIndex `SentenceWindowNodeParser` + `MetadataReplacementPostProcessor` | 句子节点 + 前后窗口，命中后换回窗口原文 | 固定句窗，不按标题层级 |
+| LlamaIndex `HierarchicalNodeParser` + `AutoMergingRetriever` | 多层级切块，命中集中在同一父节点时自动合并 | 比“固定返回父块”更聪明，但参数更黑盒 |
+
+迁移时仍需自己补的部分（现成包不直接覆盖）：
+
+- dense + lexical 混合检索与 RRF 融合；
+- `scope/owner_id` 权限过滤下推到 SQL（PG 向量库集成做自定义过滤要写胶水）；
+- 父块 token 预算截断（围绕命中子块 ±300 token）；
+- SSE 事件、引用、拒答协议保持不变，检索层只换实现。
+
+建议：不现在迁移。等第二阶段做 deepagents 对照实验时，用 D 阶段之后建好的评估集，比较“手写 vs LlamaIndex 封装”的召回质量与代码量，把结论补回本节。
+
+### 8.8 一句话总结
 
 deepagents 能让这个项目更快长出“规划、子任务委派、文件工作区”这些能力，但它**替代不了你要学的多 agent 协作原理**。建议把它当作第二版对照实验，而不是第一版地基。
 
@@ -441,10 +598,12 @@ deepagents 能让这个项目更快长出“规划、子任务委派、文件工
 
 给后续接手的开发者的阅读顺序：
 
+0. 先读第 0 节（2026-12-01 同步），确认已完成项、企业级 RAG 新方向和待办。
 1. 先读本文第三节（架构与数据流）和第四节（模块职责），理解每个 agent 为什么存在。
 2. 再读第二节的复用清单，确认哪些现有代码不要重写。
 3. 按第五节从 Phase 0 开始，每个阶段结束跑第六节对应的验证。
 4. 遇到第七节列出的风险点，先做小验证，不要直接改主链路。
+5. 增强层（能力边界、轨迹评估、可观测性、学习进度记忆、在线评估、元控制实验）先读第十节的总取舍表，按优先级插入，不要五条同时上。
 
 需要特别保护的不变量：
 
@@ -459,3 +618,110 @@ deepagents 能让这个项目更快长出“规划、子任务委派、文件工
 - 应用能启动，`/chat/stream` 能正常返回。
 - 一轮普通对话、一轮带工具调用、一轮暂停/恢复都正常。
 - 新增单测通过，已有测试没有回归。
+
+---
+
+## 十、增强层：基于《架构演进升级计划》的取舍与落位
+
+> 《架构演进升级计划.md》是本文的补充文档，提出五条“结构性加深”。本节把它们逐条消化为可执行项：**哪些采纳、落在哪个 Phase、验收与降级**。原则与主计划一致：不推翻 Phase 1~5，只做插入式增强；每条增强都有独立开关，关闭后行为与主计划一致。
+
+### 10.1 总取舍表
+
+| 增强项 | 判断 | 落位 | 优先级 |
+|---|---|---|---|
+| 能力边界中介 | 采纳。CodeScout 已落地，本应同步做，补起来成本最低 | Phase 1 后补 | 最高 |
+| 轨迹评估 | 采纳。最能证明「多 Agent 走对了路」，可写成测试断言 | Phase 2 之后 | 高 |
+| OTel 可观测性 | 采纳方向，但实现方案要换，不照抄补充文档的工具名 | Phase 1.5 | 中 |
+| learning_progress 记忆命名空间 | 采纳，依赖 Planner | Phase 3 内 | 中 |
+| 逐轮在线评估 | 采纳轻量版：只统计、不阻塞 | Phase 5 内 | 低 |
+| 元控制 / 模式动态切换 | 降级：只做最小实验与文档，不进主链路 | Phase 4 之后，可选 | 最低 |
+
+判断依据：能力边界与轨迹评估杠杆最高（实现小、能讲清、能落成测试）；可观测性值钱但有依赖成本；元控制对第一版是过度设计，会抬高状态复杂度，与「渐进、可验证」的原则冲突。
+
+### 10.2 能力边界中介（采纳，Phase 1 后补）
+
+**目标**：把安全从「信任每个 Agent 自觉不越权」变成「结构上不可越权」。
+
+**设计**：
+
+- 为每个 Agent 声明一份**显式能力清单**，作为图构建时的配置，而不是写在提示词里。建议：Supervisor 无工具；DocResearcher 只有文档检索；CodeScout 只有 `fs:read:repo`；Mentor 有文档检索、记忆读写、`handoff:code_scout`；Planner 只读学习进度与目录。
+- 在工具执行前加一个**中介层**：检查当前节点（`current_agent`）调用的工具是否在其清单内；越权直接拒绝，返回中文错误，并把事件写入 `timeline` 与日志（记为安全事件）。
+- 清单与工具注册**同源**：新增工具时若未挂到任何 Agent 清单，启动自检要报警，避免「注册了却没授权」或「授权了但已删除」的漂移。
+
+**为什么不是提示词约束**：提示词只是建议，模型可能被诱导绕过；能力清单是执行前的硬检查，与模型输出无关。
+
+**验收**：
+
+- 单测覆盖：每个 Agent 只能调用清单内工具；越权调用返回拒绝且被记录。
+- 人为构造一次越权（如让 Supervisor 调检索），确认被拦截而不是执行。
+- 关闭中间层时行为退回当前版本，用于对比。
+
+**降级**：若中介影响流式或 HITL（理论上不应），先降级为「只告警不拦截」，清单保留为文档，后续再强制。
+
+### 10.3 轨迹评估（采纳，Phase 2 之后）
+
+**要回答的问题**：Agent 走的路对不对——结论正确但走了 20 步、调了 3 次无关工具，轨迹应当不及格。
+
+**断言清单**（写成单测/集成测试，不依赖模型评分）：
+
+- `doc` 路由的执行序列不出现 CodeScout 的工具调用。
+- `code` 路由不出现文档检索工具调用。
+- `both` 路由两个专家**真正并行**：用时间窗重叠或并发标记验证，而不是先后串行。
+- `chat` 路由不触发任何检索工具。
+- Critic 不通过后的修订只针对被点名问题：回边次数不超过 `AGENT_MAX_REVISIONS`，超限后最终回答尾部有「部分内容未经核实」标记。
+- Handoff 次数受 `handoff_count` 上限约束，不出现无限转交。
+
+**实现方式**：优先用图的 `timeline`、节点执行顺序、工具调用记录做断言；测试中可注入桩模型/桩工具，避免真实模型的不确定性；需要真实模型的分支单独标记为集成测试。
+
+### 10.4 可观测性埋点（采纳，Phase 1.5）
+
+**目标**：回答「Agent 为什么失败、失败发生在哪一层」，而不只是把 `timeline` 给前端看。
+
+**落位**：不改变图逻辑，只增加埋点，作为 Phase 1 与 Phase 2 之间的独立阶段。
+
+**要覆盖的 span**：Supervisor 路由（含 `route_reason` 与是否走模型兜底）、DocResearcher 检索（查询、命中数、相似度分布）、CodeScout 每次工具调用（工具名、参数概要、是否被沙箱拒绝）、Mentor 模型调用（token 与耗时）、Critic 判定（通过/不通过、未支撑主张数）、回边次数。
+
+**工具选型警告**：补充文档提到的 `agentwatch` / 一行 `trace_graph` 无法确认真实可用，**不要照抄**。现有工程已接入 LangSmith tracing（见 `unit_tests/test_langsmith_tracing.py`），优先在它基础上扩展；若确需 OTel GenAI 语义约定，用成熟的 LangChain instrumentation 包，只保留稳定属性，不追逐未定稿约定。
+
+**验证**：录制一次 `both` 路由的完整执行并回放，确认「Supervisor 决策 → 两个专家并行 → Mentor 汇合」的耗时分布与状态流转符合预期；`route_reason`、`critique`、`revision_count` 在 trace 中可读。
+
+**降级**：埋点全部走开关与采样率；关闭后功能不变，只少 span。依赖引入阻塞时，先只保留关键节点的时间戳与状态日志作为最小可观测性。
+
+### 10.5 学习进度记忆命名空间（采纳，Phase 3）
+
+**命名空间**：在现有 `users/{id}/profile`、`users/{id}/memories` 之外新增 `users/{id}/learning_progress`。
+
+**写入者与读者**：只由 Mentor 写；Planner 与 Supervisor 读。Scout、Critic、DocResearcher 不碰。
+
+**内容结构**（结构化学习状态，不是对话摘要）：已覆盖的文档模块、已讲解的代码文件/函数、实习生反复追问的概念（薄弱点标记）、最近一次学习路径的进度。
+
+**写入时机**：一次 Planner 规划成功、或一次成功教学回答之后。写长期记忆属于敏感动作，沿用现有 HITL 审批；审批被拒则不写进度。
+
+**消费方式**：Planner 生成步骤时跳过已覆盖内容；Supervisor 若检测到用户追问已标记为薄弱的概念，可优先路由到 `both`。
+
+**深度**：记忆从「Mentor 的历史检索附件」变成「参与多 Agent 决策的结构化信号」。
+
+**验收**：完成一次规划后再次请求，Planner 能跳过已覆盖步骤；对薄弱概念的追问命中 `both` 路由。**降级**：进度写空或读失败时，Planner 与 Supervisor 按无进度处理，不影响主流程。
+
+### 10.6 元控制最小实验（降级，Phase 4 之后，可选）
+
+**为什么降级**：在既有图里实现「模式内临时切换并回到原上下文」，会显著抬高状态复杂度，且第一版收益主要是演示、不是能力。主计划保持 Supervisor 静态路由 + Handoff。
+
+**实验边界**：只在 Planner 执行过程中允许**一次**临时模式覆盖（如从 `plan` 临时切到 `code` 补证据，完成后回到 `plan`）；记录覆盖前后的状态；默认开关关闭，不进主链路。
+
+**验收**：重新进入 `plan` 时上下文连续、不丢步骤；覆盖次数受硬上限约束。若实验表明状态难以收敛，就只保留本文设计记录作为学习产出，不实现。
+
+### 10.7 逐轮在线评估（采纳轻量版，Phase 5）
+
+**信号清单**（只统计、不阻塞、不影响回答）：路由兜底率（规则模糊转模型的比例）、Critic 拒绝率、HITL 触发率、工具错误率（沙箱拒绝/文件不存在/超时）、修订次数分布、平均 token 与耗时。
+
+**实现**：优先用规则统计，必要时加轻量分类器；指标可只写日志或内部接口，不要求前端展示。**注意**：新增指标事件必须向后兼容，不改变现有 SSE 字段含义。
+
+**验收**：跑一组问题后能读出上述分布；异常升高（如 Critic 拒绝率飙升）能作为回归信号。
+
+### 10.8 与主计划必须同时满足的不变量
+
+- 所有增强项都有开关，关闭后行为与主计划一致。
+- 能力边界不得绕过文档检索的 global/private 权限，也不得放宽代码沙箱。
+- 可观测性与评估埋点不得改变图的逻辑、不得阻断流式输出。
+- 新增指标/事件遵循「前端忽略未知 type」的兼容约定。

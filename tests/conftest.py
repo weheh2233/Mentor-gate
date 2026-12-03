@@ -1,8 +1,15 @@
+import asyncio
+import sys
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, text
+
+# Windows 默认 Proactor 事件循环不被 psycopg 的异步连接池支持；
+# 必须在 app 模块导入前切到 Selector，否则 TestClient lifespan 建异步池会超时。
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from app.api import app
 from app.database import SessionLocal
@@ -46,6 +53,15 @@ def _cleanup_after_session(client):
                 db.query(DocumentChunk).filter_by(document_id=did).delete()
                 db.query(Document).filter_by(id=did).delete()
             db.commit()
+
+        # 异步入库会落原始文件，测试结束一并清掉，避免 RAG_DATA_DIR 越积越多。
+        from app.rag import storage as rag_storage
+
+        for did in _created_document_ids:
+            try:
+                rag_storage.delete_document(did)
+            except Exception:
+                pass
 
     # 1) 长期记忆（store 的 users/<id>/ 命名空间）
     from app.memory.long_term import store_context
@@ -130,8 +146,13 @@ def upload(client, track_document):
             headers=headers,
             timeout=TIMEOUT,
         )
-        if r.status_code == 200:
+        # 上传现在是异步入库：成功返回 202 + status=pending。
+        if r.status_code in (200, 202):
             track_document(r.json()["id"])
+            # 测试里不等后台 worker 轮询，直接同步把队列跑空，保证断言确定。
+            from app.rag.worker import drain_once
+
+            drain_once()
         return r
 
     return _upload

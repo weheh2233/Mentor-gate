@@ -1,0 +1,68 @@
+# 临时演示副本：只启动 backend/frontend，使用现有镜像，
+# 连接原 Postgres 容器里的 ai_bot_demo 数据库。
+# 不启动第二个 Postgres，不改原容器、原库、原镜像。
+#
+# 前提：ai-bot-postgres 正在运行；原 ai-bot-backend/ai-bot-frontend 已停止。
+# 启动：
+#   docker compose -f docker-compose.demo.yml -p ai-bot-demo up -d
+# 停止：
+#   docker compose -f docker-compose.demo.yml -p ai-bot-demo down
+
+services:
+  backend:
+    image: ai-bot-backend:latest
+    container_name: ai-bot-demo-backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # 只换数据库名，账号/主机指向原 Postgres 容器
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_bot}:${POSTGRES_PASSWORD:-ai_bot_password}@ai-bot-postgres:5432/ai_bot_demo
+    ports:
+      - "8000:8000"
+    networks:
+      - ai-bot-net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: "no"
+
+  frontend:
+    image: ai-bot-frontend:latest
+    container_name: ai-bot-demo-frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "4173:4173"
+    networks:
+      - ai-bot-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4173/', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: "no"
+
+networks:
+  # 复用原 compose 创建的网络，才能按容器名访问 ai-bot-postgres
+  ai-bot-net:
+    external: true
+    name: ai-bot_default

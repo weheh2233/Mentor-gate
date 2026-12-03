@@ -2,9 +2,19 @@ import io
 import pymupdf as fitz
 from docx import Document
 from pptx import Presentation
+
+# 上传入口用它做快速格式校验；真正解析仍在 extract_segments。
+SUPPORTED_EXTENSIONS = frozenset({"txt", "md", "pdf", "docx", "pptx"})
+
+
 # 不受支持的后缀名
 class UnsupportedFormatError(Exception):
     pass
+
+
+def file_extension(filename: str) -> str:
+    """取小写扩展名（不含点）；没有扩展名返回空串。"""
+    return filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
 
 
