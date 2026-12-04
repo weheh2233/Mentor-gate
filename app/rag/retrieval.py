@@ -139,7 +139,8 @@ def _expand_parents(
     4. 父块不截断：按顺序完整加入并累加 count_tokens；
        累计已 >= TOKEN_BUDGET 就停止，最后一个父块可能略超；
     5. 返回字段：document_id/title/source/file_type/content/
-       locator（父块 meta）/score/matched_child（命中子块 id + content）。
+       heading_path/page/page_end/locator（父块 meta）/score/
+       matched_child（命中子块 id/content/page）。
     """
     top = ranked_children[:FUSION_TOP_N]
     if not top:
@@ -151,6 +152,7 @@ def _expand_parents(
             DocumentChunk.id,
             DocumentChunk.parent_chunk_id,
             DocumentChunk.content,
+            DocumentChunk.page,
         ).where(DocumentChunk.id.in_([cid for cid, _ in top]))
     ).all()
     child_info = {row.id: row for row in child_rows}
@@ -167,6 +169,7 @@ def _expand_parents(
                 "score": score,
                 "child_id": child_id,
                 "child_content": row.content,
+                "child_page": row.page,
             }
 
     if not best_by_parent:
@@ -210,10 +213,14 @@ def _expand_parents(
                 "file_type": row.file_type,
                 "content": parent.content,
                 "locator": parent.meta or {},
+                "heading_path": parent.heading_path or [],
+                "page": parent.page,
+                "page_end": (parent.meta or {}).get("page_end"),
                 "score": hit["score"],
                 "matched_child": {
                     "id": hit["child_id"],
                     "content": hit["child_content"],
+                    "page": hit["child_page"],
                 },
             }
         )

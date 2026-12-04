@@ -41,6 +41,7 @@ def _make_doc(db, *, owner_id: int | None, marker: str) -> tuple[int, int, int]:
         chunk_index=0,
         content=parent_text,
         heading_path=["第1章"],
+        page=1,
         scope=doc.scope,
         owner_id=owner_id,
         meta={"page_end": 1},
@@ -57,6 +58,7 @@ def _make_doc(db, *, owner_id: int | None, marker: str) -> tuple[int, int, int]:
         embedding=[0.1] * EMBED_DIMS,
         search_text=tokenize(child_text),
         heading_path=["第1章"],
+        page=1,
         parent_chunk_id=parent.id,
         scope=doc.scope,
         owner_id=owner_id,
@@ -109,6 +111,10 @@ def test_hybrid_search_expands_parents_and_respects_acl(register, monkeypatch):
         assert by_doc[global_doc]["matched_child"]["id"] == global_child
         assert by_doc[global_doc]["score"] > 0
         assert by_doc[global_doc]["locator"] == {"page_end": 1}
+        assert by_doc[global_doc]["heading_path"] == ["第1章"]
+        assert by_doc[global_doc]["page"] == 1
+        assert by_doc[global_doc]["page_end"] == 1
+        assert by_doc[global_doc]["matched_child"]["page"] == 1
     finally:
         with SessionLocal() as db:
             _cleanup(db, [global_doc, a_doc, b_doc])
