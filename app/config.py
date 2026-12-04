@@ -72,6 +72,14 @@ class Settings:
     # mineru-api 启动时如果配置了 --api-key，这里填同一个值；默认空表示不鉴权。
     mineru_api_key: str = os.getenv("MINERU_API_KEY", "")
 
+    # --- 检索重排 ---
+    # 默认开启；调用失败时检索回退 RRF 顺序，不阻断问答。
+    rag_rerank_enabled: bool = os.getenv(
+        "RAG_RERANK_ENABLED", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    rag_rerank_model: str = os.getenv("RAG_RERANK_MODEL", "gte-rerank-v2")
+    rag_rerank_timeout: float = float(os.getenv("RAG_RERANK_TIMEOUT", "20"))
+
 
 settings = Settings()
 

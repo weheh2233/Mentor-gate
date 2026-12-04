@@ -3,6 +3,7 @@ from datetime import datetime
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -13,7 +14,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -236,6 +237,19 @@ class DocumentChunk(Base):
     page: Mapped[int | None] = mapped_column(Integer, nullable=True)
     token_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # jieba 分词结果，空格分隔；只给子块写，父块保持 NULL。
+    search_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 生成列：search_text 变化时由 Postgres 自动同步。
+    # 两参 to_tsvector(regconfig, text) 是 IMMUTABLE，才允许用于生成列；
+    # 用 'simple' 是因为 jieba 已经切好词，不再做词典分词/词干化。
+    search_tsv: Mapped[str | None] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('simple'::regconfig, coalesce(search_text, ''))",
+            persisted=True,
+        ),
+        nullable=True,
+    )
     # 从 Document 冗余下来：'global' | 'private'；private 时 owner_id 即用户 id
     scope: Mapped[str] = mapped_column(String(16))
     owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -265,6 +279,26 @@ class DocumentChunk(Base):
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
         Index("ix_chunks_scope_owner", "scope", "owner_id"),
+        # lexical 检索走 tsvector 的 GIN 索引；dense 检索仍走上面的 HNSW。
+        Index("ix_chunks_search_tsv_gin", "search_tsv", postgresql_using="gin"),
+    )
+
+
+class EmbeddingCache(Base):
+    """按“向量化输入文本 + 模型”缓存 embedding，避免重复调用外部 API。
+
+    key 是 sha256(model + "\\n" + embedding_input)，不是 chunk.content_hash：
+    同一段正文挂在不同标题下，向量化输入不同，缓存也必须区分。
+    """
+
+    __tablename__ = "embedding_cache"
+
+    text_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(String(64))
+    dims: Mapped[int] = mapped_column(Integer)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBED_DIMS))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )
 
 

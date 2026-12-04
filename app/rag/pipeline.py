@@ -11,10 +11,10 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from app.embeddings import EMBED_BATCH_SIZE, get_embeddings
 from app.models import Document, DocumentChunk
 from app.rag import storage
 from app.rag.chunker import chunk_document
+from app.rag.indexer import embed_children, tokenize
 from app.rag.loader import UnsupportedFormatError
 from app.rag.parser.base import ParsedDocument
 from app.rag.parser.local import parse_markdown, parse_text
@@ -52,13 +52,6 @@ def _parse_to_document(document: Document) -> ParsedDocument:
     raise UnsupportedFormatError(document.file_type)
 
 
-def _embedding_text(chunk) -> str:
-    """向量化输入 = 标题路径 + 正文；存库的 content 不受影响。"""
-    if chunk.heading_path:
-        return " > ".join(chunk.heading_path) + "\n" + chunk.content
-    return chunk.content
-
-
 def process_document(db: Session, document_id: int) -> None:
     """RAG核心函数：处理一份已上传文档。成功置 ready；失败置 failed 并把异常抛给 worker。"""
     document = db.get(Document, document_id)
@@ -84,8 +77,7 @@ def process_document(db: Session, document_id: int) -> None:
 
         # --- 3. 向量化（只算子块） ---
         _advance(db, document, "indexing")
-        texts = [_embedding_text(child) for child in chunk_set.children]
-        vectors = get_embeddings().embed_documents(texts, chunk_size=EMBED_BATCH_SIZE)
+        vectors = embed_children(db, chunk_set.children)
 
         # --- 4. 落库 ---
         # 幂等：重跑前先删旧 chunk，避免撞 (document_id, chunk_kind, chunk_index)。
@@ -133,6 +125,7 @@ def process_document(db: Session, document_id: int) -> None:
                     page=child.page,
                     token_count=child.token_count,
                     content_hash=child.content_hash,
+                    search_text=tokenize(child.content),
                     scope=document.scope,
                     owner_id=document.owner_id,
                     meta={

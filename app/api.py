@@ -4,8 +4,16 @@
 业务逻辑在 services/，接口在 routers/，请求/响应模型在 schemas/。
 """
 
+import asyncio
 import logging
+import sys
 from contextlib import asynccontextmanager
+
+# Windows 默认 ProactorEventLoop 不被 psycopg 异步连接池支持。
+# 必须在 FastAPI 创建事件循环前切到 Selector，否则 lifespan 建池会 PoolTimeout。
+# tests/conftest.py 里有同样处理；直接 uvicorn 启动时没有那层测试配置。
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -23,6 +31,8 @@ from app.routers import (
     conversations,
     documents,
     personas,
+)
+from app.routers import (
     settings as settings_router,
 )
 from app.runtime.chat_streams import ChatStreamRegistry

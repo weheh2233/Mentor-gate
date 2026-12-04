@@ -69,9 +69,10 @@ Phase 0 路由规则：`plan > both > code > doc > chat`；含糊消息返回 `n
 
 1. Phase A：迁移、`storage.py`、`jobs.py` 已完成；下一步 `worker.py` 循环 + 上传改 202/状态查询/删除清原文件；
 2. Phase B：MinerU parser 适配 + 父子块 `chunker`（用户实现，Claude 给骨架/测试）；
-3. Phase C：indexer + reindex（应用层 jieba + `search_text`/tsvector/GIN；Milvus 已评估并否决，见 0.7 与 `docs/ADR-001-为何不采用Milvus.md`）；
-4. Phase D：hybrid retrieval + ACL；
-5. 之后回到多 Agent：Supervisor、Mentor 包装、Critic、Planner、Handoff。
+3. Phase C：已完成（应用层 jieba + `search_text`/tsvector/GIN + embedding 缓存 + reindex；历史 1610 个子块已回填；Milvus 已否决，见 0.7）；
+4. Phase D：已完成（dense + lexical + RRF + ACL + 父块扩展 + 软预算）；
+5. Phase F：评估集 + reranker 已完成（40 条，hybrid+rerank MRR 0.869）；query 改写、引用/拒答待做；
+6. 之后回到多 Agent：Supervisor、Mentor 包装、Critic、Planner、Handoff。
 
 ### 0.5 演示环境（暂不展开）
 
@@ -93,7 +94,7 @@ Phase 0 路由规则：`plan > both > code > doc > chat`；含糊消息返回 `n
   - 表格从 `structured_content.json` 取 Markdown，meta 带 `table/rows/cols/cross_page`。
 - **MinerU 实测**：结果 zip；表格在 middle 是 HTML、structured 是 Markdown；同 sha256 去重时不返回 upload 链接；docx/pptx 原生格式走 flash；pptx 有嵌套 span（已处理）。
 - **测试**：单测 98 条、RAG 集成 11 条通过。
-- **下一步**：Phase C indexer（jieba `search_text` + tsvector + GIN + reindex + embedding 缓存，迁移 `0003` 只跑 `ai_bot`）。
+- **下一步**：Phase D hybrid retrieval。
 
 ### 0.7 2026-12-03 技术选型：评估 Milvus 后决定不采用
 
@@ -103,6 +104,32 @@ Phase 0 路由规则：`plan > both > code > doc > chat`；含糊消息返回 `n
 - 最终否决：万级 chunk 下 pgvector 足够；PG 在同一引擎、同一事务内完成权限过滤与向量排序，无双写；Milvus 增加 etcd/MinIO 与补偿复杂度。
 - Phase C 维持原方案：应用层 jieba → `search_text` → `tsvector` 生成列 → GIN；Phase D 用 SQL 手写 RRF 融合 dense + lexical。
 - 原则：技术选型以“合适”为准，不以组件规模为准；面试可讲清取舍。
+
+### 0.8 2026-12-03 同步：Phase C 完成
+
+- 迁移 `0003_phase_c` 已执行：`search_text` + `search_tsv` 生成列 + GIN + `embedding_cache`；
+- `indexer.py`：jieba `cut_for_search`、缓存 key 含模型名、批量缓存命中；
+- `pipeline.py`：子块落库写 `search_text`，embedding 改走 `embed_children`；
+- `reindex.py`：支持 `--all` / `--document-id` / `--mode search-text|embedding|both`；历史 1610 个子块已回填；
+- 测试：Phase C 相关 110 条通过；ruff 通过；
+- 下一步 Phase D：dense + lexical + RRF + ACL + 父块扩展。
+
+### 0.9 2026-12-03 同步：Phase D 完成
+
+- `retrieval.py` 改为 hybrid：dense 30 + lexical 30 → RRF(k=60) → 父块扩展；
+- lexical 用 jieba 分词 + `to_tsquery` OR；ACL 两路过滤，父块查询二次校验；
+- 父块不截断，软预算 3500、最多 5 个；返回 `score` 与 `matched_child`；
+- 测试：Phase C/D 相关 117 条通过；ruff 通过；
+- 下一步 Phase E/F/G：query 改写、reranker、引用/拒答、评估集。
+
+### 0.10 2026-12-03 同步：评估集与 reranker
+
+- 评估集：`eval/rag_eval.json`，40 条问题，覆盖全书 10 章；
+- 脚本：`scripts/eval_retrieval.py`，对比 dense / lexical / hybrid / hybrid+rerank；
+- 40 条基线：hybrid+rerank MRR 0.869、dense 0.848、hybrid 0.749、lexical 0.546；
+- reranker：DashScope `gte-rerank-v2`，失败自动回退 RRF；
+- 已知难例：“试错反馈 → 强化学习”留 query 改写；
+- 下一步：Phase E/G（query 改写、引用/拒答）或回多 Agent 主线。
 
 ---
 
