@@ -58,6 +58,27 @@ class UserModelConfig(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class UserRepoConfig(Base):
+    """账号绑定的本地代码仓库；与账号 1 对 1。"""
+
+    __tablename__ = "user_repo_configs"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # 服务端绝对路径，必须位于 AGENT_CODE_REPO_PARENT 下；全局唯一，避免两个账号绑同一仓库。
+    repo_path: Mapped[str] = mapped_column(
+        String(1024), nullable=False, unique=True
+    )
+    repo_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class Conversation(Base):
     """会话元数据。title 在会话首次出现时固定，不随历史压缩漂移。
 

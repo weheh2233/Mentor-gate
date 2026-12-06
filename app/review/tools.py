@@ -1,0 +1,72 @@
+"""发布风险审查的只读工具，供 diff_analyst 的 agent 循环按需调用。
+
+工具绑定本次审查的 repo/base/head：
+- 只读，不写文件、不执行命令；
+- 路径限定在仓库根目录内，敏感文件（.env、密钥）由 code_tools 拒绝；
+- 错误转成中文文本返回，让模型能看懂并调整参数，而不是让节点崩掉。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from langchain_core.tools import tool
+
+from app.agents.code_tools import SandboxError, read_file
+from app.review.diff_parser import parse_unified_diff
+from app.review.git_diff import GitDiffError, read_unified_diff
+from app.review.render import render_file_diffs
+
+MAX_TOOL_DIFF_LINES = 400
+
+
+def _safe_relpath(raw: str) -> str:
+    """拒绝绝对路径和 ..；git 侧还会用 -- 分隔，双重保险。"""
+    path = Path(raw)
+    if not raw.strip() or path.is_absolute() or ".." in path.parts:
+        raise ValueError("path 必须是仓库内的相对路径")
+    return path.as_posix()
+
+
+def make_review_tools(repo: Path, base_sha: str, head_sha: str) -> list:
+    """构建绑定到本次审查范围的工具列表。"""
+    repo = repo.resolve()
+
+    @tool
+    def git_diff(path: str, max_lines: int = MAX_TOOL_DIFF_LINES) -> str:
+        """查看本次变更中某个文件的 diff，返回带新旧行号的文本。
+
+        path 为仓库内相对路径，例如 "app/config.py"。
+        只看该文件是否真的出现在本次 diff 里；没有改动会明确告诉你。
+        """
+        try:
+            rel = _safe_relpath(path)
+            text = read_unified_diff(repo, base_sha, head_sha, paths=[rel])
+        except (ValueError, GitDiffError) as exc:
+            return f"错误：{exc}"
+        if not text.strip():
+            return f"本次变更没有该文件的改动：{rel}"
+
+        diffs, gaps = parse_unified_diff(text)
+        if not diffs:
+            return f"无法解析该文件的 diff：{rel}"
+        limit = max(20, min(int(max_lines), MAX_TOOL_DIFF_LINES))
+        rendered = render_file_diffs(diffs, max_lines=limit)
+        if gaps:
+            rendered += "\n" + "\n".join(f"[{g.kind}] {g.detail}" for g in gaps)
+        return rendered
+
+    @tool
+    def read_repo_file(
+        path: str, start_line: int = 1, max_lines: int = 200,
+    ) -> str:
+        """读取仓库中的文本文件，返回带行号的片段，用于查看改动附近的上下文。
+
+        path 为仓库内相对路径；敏感文件和依赖/缓存目录会被拒绝。
+        """
+        try:
+            return read_file(repo, path, start_line, max_lines)
+        except SandboxError as exc:
+            return f"错误：{exc}"
+
+    return [git_diff, read_repo_file]

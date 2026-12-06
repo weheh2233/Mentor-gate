@@ -2,7 +2,7 @@
 
 import asyncio
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,12 @@ from app.auth import get_current_user
 from app.database import SessionLocal, get_db
 from app.llm import model_settings
 from app.models import User, UserModelConfig
+from app.services.repo_config import (
+    RepoConfigError,
+    delete_user_repo,
+    get_user_repo,
+    save_user_repo,
+)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -18,6 +24,19 @@ class ModelConfigInput(BaseModel):
     base_url: str = Field(min_length=1, max_length=512)
     model_name: str = Field(min_length=1, max_length=200)
     api_key: SecretStr | None = Field(default=None, max_length=4096)
+
+
+class RepoConfigInput(BaseModel):
+    path: str = Field(min_length=1, max_length=1024)
+    name: str | None = Field(default=None, max_length=200)
+
+
+def _repo_status(row) -> dict:
+    return {
+        "configured": row is not None,
+        "repo_path": row.repo_path if row else None,
+        "repo_name": row.repo_name if row else None,
+    }
 
 
 def _resolve(db, user_id, body):
@@ -55,3 +74,33 @@ async def test_model_config(body: ModelConfigInput, current: User = Depends(get_
     connection = await asyncio.to_thread(load)
     await model_settings.test_connection(connection)
     return {"ok": True, "message": "连接成功（短文本请求；未保存配置）"}
+
+
+@router.get("/repo")
+def get_repo_config(
+    current: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return _repo_status(get_user_repo(db, current.id))
+
+
+@router.put("/repo")
+def put_repo_config(
+    body: RepoConfigInput,
+    current: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        row = save_user_repo(db, current.id, body.path, body.name)
+    except RepoConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _repo_status(row)
+
+
+@router.delete("/repo")
+def delete_repo_config(
+    current: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    removed = delete_user_repo(db, current.id)
+    return {"configured": False, "removed": removed}

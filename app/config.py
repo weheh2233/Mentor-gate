@@ -42,6 +42,9 @@ class Settings:
     # --- 多 Agent ---
     # CodeScout 可访问的本地仓库根目录；为空表示未配置，代码类问题应提示管理员配置。
     code_repo_root: str = os.getenv("AGENT_CODE_REPO_ROOT", "")
+    # 允许用户绑定自己仓库的父目录；用户配置的 repo_path 必须位于该目录下。
+    # 为空时回落到 code_repo_root，兼容旧的单仓库部署。
+    code_repo_parent: str = os.getenv("AGENT_CODE_REPO_PARENT", "")
     # Scout 单独模型；为空则回落到主模型。Scout 任务是机械定位，通常用小模型即可。
     scout_model: str = os.getenv("AGENT_SCOUT_MODEL", "")
     # Critic 审核开关：默认关，避免学习阶段额外的 token 与延迟。

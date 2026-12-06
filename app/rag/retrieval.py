@@ -182,6 +182,9 @@ def _expand_parents(
             Document.title,
             Document.source,
             Document.file_type,
+            # 证据来源范围：global（团队规范）/ private（项目文档）。
+            # 加 label 避免和 DocumentChunk.scope 的列名冲突。
+            Document.scope.label("document_scope"),
         )
         .join(Document, Document.id == DocumentChunk.document_id)
         .where(DocumentChunk.id.in_(list(best_by_parent)))
@@ -211,6 +214,7 @@ def _expand_parents(
                 "title": row.title,
                 "source": row.source,
                 "file_type": row.file_type,
+                "scope": row.document_scope,
                 "content": parent.content,
                 "locator": parent.meta or {},
                 "heading_path": parent.heading_path or [],
