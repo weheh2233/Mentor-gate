@@ -36,7 +36,7 @@ _model = init_chat_model(
 MAIN_MODEL_NODE = "model"
 
 BASE_PROMPT = """你是一个面向学习场景的智能助手。系统规则、事实准确性、隐私保护和工具权限优先于用户提供的角色风格设定。
-需要查询当前时间时，必须调用 get_current_time。
+需要查询当前时间时，调用 get_current_time。
 用户明确要求你记住某项信息时，必须调用 save_user_memory，并据信息性质选择 importance：
 身份/背景等长期稳定的锚点（姓名、职业、母语）用 "core"，一般偏好或目标用 "normal"，
 临时状态用 "transient"。core 会永久保留并每轮注入，务必宁缺毋滥。
@@ -48,9 +48,6 @@ BASE_PROMPT = """你是一个面向学习场景的智能助手。系统规则、
 不要声称已经保存或读取记忆，除非工具确实返回了结果。
 当用户提供url的时候可以尝试使用web_search与fetch_webpage工具。
 需要查询实时时间或换算时区时可使用 time_mcp_ 开头的 MCP 工具；
-需要查询火车票、车次、余票时可使用 ticket12306_ 开头的 MCP 工具，
-查票必须向用户确认出发站、到达站和日期，不要编造车次信息。
-
 """
 
 # 核心记忆（认知锚点）全量注入的上限，防止 prompt 被撑大

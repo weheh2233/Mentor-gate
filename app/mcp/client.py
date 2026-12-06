@@ -34,10 +34,6 @@ MCP_SERVERS: dict[str, dict] = {
             else ["-y", "time-mcp"]
         ),
     },
-    "ticket12306": {
-        "transport": "streamable_http",
-        "url": "https://mcp.api-inference.modelscope.net/ba57b1cd18e248/mcp",
-    },
 }
 
 # stdio 首次启动要临时下载 npm 包，超时给宽一些。

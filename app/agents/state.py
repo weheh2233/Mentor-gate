@@ -42,5 +42,8 @@ class AgentState(TypedDict, total=False):
     citations: list[dict[str, Any]]
     # 当前执行的 agent，用于流式生命周期事件。
     current_agent: str
+    # 每个专家本轮的执行状态：{"code_scout": {"status": "failed", "error": "...", "elapsed": 1.2}}
+    # 只写自己的 key，并行时互不覆盖；由 supervisor 每轮重置为 {}。
+    expert_status: dict[str, dict[str, Any]]
     # agent 执行轨迹，追加型，便于前端和调试。
     timeline: Annotated[list[dict[str, Any]], operator.add]
