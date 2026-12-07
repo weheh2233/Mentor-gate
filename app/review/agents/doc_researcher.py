@@ -19,17 +19,17 @@ from langgraph.runtime import Runtime
 
 from app.database import SessionLocal
 from app.rag.retrieval import search_knowledge
-from app.review.context import ReviewContext
-from app.review.docs import (
+from app.review.workflow.context import ReviewContext
+from app.review.agents.doc_search import (
     EvidenceStore,
     build_entities,
     fallback_findings,
     make_search_docs_tool,
     resolve_findings,
 )
-from app.review.parsing import extract_json_object, last_ai_text
-from app.review.render import render_change_facts
-from app.review.state import ReviewState
+from app.review.agents.parsing import extract_json_object, last_ai_text
+from app.review.diff.render import render_change_facts
+from app.review.workflow.state import ReviewState
 
 MAX_SEARCH_CALLS = 6
 

@@ -2,7 +2,7 @@
 
 import json
 
-from app.review.report import report_writer
+from app.review.workflow.report import report_writer
 
 
 def _facts() -> dict:

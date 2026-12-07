@@ -1,6 +1,6 @@
 """scope 测试：有变更就全跑，空变更不跑。"""
 
-from app.review.scope import CHECKS_ORDER, decide_checks
+from app.review.workflow.scope import CHECKS_ORDER, decide_checks
 
 
 def test_empty_change_has_no_checks():

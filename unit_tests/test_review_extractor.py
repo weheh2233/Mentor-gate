@@ -6,8 +6,8 @@ import subprocess
 import pytest
 
 from app.config import settings
-from app.review.extractor import extract_change_facts
-from app.review.git_diff import GitDiffError
+from app.review.diff.extractor import extract_change_facts
+from app.review.diff.git_diff import GitDiffError
 
 
 def _git(repo, *args) -> str:

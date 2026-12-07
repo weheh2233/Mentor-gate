@@ -1,6 +1,6 @@
 """渲染器测试：输入手写 dict，输出文本断言，不依赖 git。"""
 
-from app.review.render import ITEM_LIMIT, render_change_facts, render_file_diffs
+from app.review.diff.render import ITEM_LIMIT, render_change_facts, render_file_diffs
 from app.review.types import ChangedFile, FileDiff, Hunk, HunkLine
 
 

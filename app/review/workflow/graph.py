@@ -9,13 +9,13 @@ from __future__ import annotations
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from app.review.analyst import make_diff_analyst
-from app.review.checks import checks_node
-from app.review.context import ReviewContext
-from app.review.doc_researcher import make_doc_researcher
-from app.review.report import report_writer
-from app.review.scope import decide_checks
-from app.review.state import ReviewState
+from app.review.agents.analyst import make_diff_analyst
+from app.review.workflow.checks import checks_node
+from app.review.workflow.context import ReviewContext
+from app.review.agents.doc_researcher import make_doc_researcher
+from app.review.workflow.report import report_writer
+from app.review.workflow.scope import decide_checks
+from app.review.workflow.state import ReviewState
 
 
 def scope_node(state: ReviewState) -> dict:

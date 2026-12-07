@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 from langchain_core.messages import AIMessage
 
-from app.review.context import ReviewContext
-from app.review.doc_researcher import DOC_SYSTEM_PROMPT, make_doc_researcher
+from app.review.workflow.context import ReviewContext
+from app.review.agents.doc_researcher import DOC_SYSTEM_PROMPT, make_doc_researcher
 
 
 @contextmanager

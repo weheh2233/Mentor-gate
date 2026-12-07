@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 
-from app.review.git_diff import list_refs, log_commits, show_commit
+from app.review.diff.git_diff import list_refs, log_commits, show_commit
 
 
 def _git(repo, *args: str) -> None:

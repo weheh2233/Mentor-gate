@@ -17,11 +17,11 @@ from datetime import datetime
 from pathlib import Path
 
 from app.database import SessionLocal
-from app.review.analyst import default_model
-from app.review.context import ReviewContext
-from app.review.extractor import extract_change_facts
-from app.review.git_diff import GitDiffError
-from app.review.graph import build_review_graph
+from app.review.agents.analyst import default_model
+from app.review.workflow.context import ReviewContext
+from app.review.diff.extractor import extract_change_facts
+from app.review.diff.git_diff import GitDiffError
+from app.review.workflow.graph import build_review_graph
 from app.review.types import ChangeFacts
 from app.services.repo_config import RepoConfigError, resolve_user_repo
 

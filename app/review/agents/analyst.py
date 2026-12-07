@@ -17,10 +17,10 @@ from langchain.chat_models import init_chat_model
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.config import settings
-from app.review.parsing import extract_json_object, last_ai_text
-from app.review.render import render_change_facts
-from app.review.state import ReviewState
-from app.review.tools import make_review_tools
+from app.review.agents.parsing import extract_json_object, last_ai_text
+from app.review.diff.render import render_change_facts
+from app.review.workflow.state import ReviewState
+from app.review.agents.tools import make_review_tools
 
 MAX_TOOL_CALLS = 8
 

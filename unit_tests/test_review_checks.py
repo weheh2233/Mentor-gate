@@ -4,7 +4,7 @@
 照着同样的结构往下加。
 """
 
-from app.review.checks import (
+from app.review.workflow.checks import (
     DocContext,
     check_api,
     check_config,

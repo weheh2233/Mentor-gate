@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 from app.config import settings
-from app.review.tools import make_review_tools
+from app.review.agents.tools import make_review_tools
 
 
 def _git(repo, *args) -> str:

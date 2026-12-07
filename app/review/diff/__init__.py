@@ -1,0 +1,1 @@
+"""diff 提取层：git 只读、unified diff 解析、检测器、变更事实。"""

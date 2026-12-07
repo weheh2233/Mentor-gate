@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.review.state import ReviewState
+from app.review.workflow.state import ReviewState
 
 
 def _short(value: str | None) -> str:

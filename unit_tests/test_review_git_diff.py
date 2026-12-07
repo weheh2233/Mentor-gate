@@ -2,7 +2,7 @@
 
 import os
 
-from app.review.git_diff import _git_env
+from app.review.diff.git_diff import _git_env
 
 
 def test_git_env_strips_output_affecting_vars(monkeypatch):

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import UserRepoConfig
-from app.review.git_diff import is_git_repo
+from app.review.diff.git_diff import is_git_repo
 
 
 class RepoConfigError(Exception):

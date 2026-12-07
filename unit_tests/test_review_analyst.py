@@ -4,7 +4,7 @@ import json
 
 from langchain_core.messages import AIMessage
 
-from app.review.analyst import MAX_TOOL_CALLS, make_diff_analyst
+from app.review.agents.analyst import MAX_TOOL_CALLS, make_diff_analyst
 
 
 class FakeAgent:

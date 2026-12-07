@@ -11,9 +11,9 @@ import json
 from langchain.tools import ToolRuntime, tool
 
 from app.database import SessionLocal
-from app.review import jobs
-from app.review.git_diff import GitDiffError
-from app.review.service import submit_job
+from app.review.jobs import queue as jobs
+from app.review.diff.git_diff import GitDiffError
+from app.review.jobs.service import submit_job
 from app.services.repo_config import RepoConfigError
 
 

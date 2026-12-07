@@ -17,13 +17,13 @@ from typing import Any, Callable
 
 from app.database import SessionLocal
 from app.models import ReviewJob
-from app.review import jobs
-from app.review.analyst import default_model
-from app.review.context import ReviewContext
-from app.review.events import review_events
-from app.review.extractor import extract_change_facts
-from app.review.git_diff import GitDiffError
-from app.review.graph import build_review_graph
+from app.review.jobs import queue as jobs
+from app.review.agents.analyst import default_model
+from app.review.workflow.context import ReviewContext
+from app.review.jobs.events import review_events
+from app.review.diff.extractor import extract_change_facts
+from app.review.diff.git_diff import GitDiffError
+from app.review.workflow.graph import build_review_graph
 
 logger = logging.getLogger(__name__)
 

@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import ReviewJob, User
-from app.review import jobs
-from app.review.events import review_events
-from app.review.git_diff import GitDiffError, list_refs
-from app.review.service import submit_job
+from app.review.jobs import queue as jobs
+from app.review.jobs.events import review_events
+from app.review.diff.git_diff import GitDiffError, list_refs
+from app.review.jobs.service import submit_job
 from app.schemas.review import ReviewStreamRequest
 from app.services.chat_stream_service import encode_event
 from app.services.repo_config import RepoConfigError, resolve_user_repo

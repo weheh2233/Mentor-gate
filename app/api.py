@@ -25,7 +25,7 @@ from app.mcp import load_mcp_tools
 from app.memory.long_term import store_context
 from app.memory.short_term import async_checkpointer_context, checkpointer_context
 from app.rag.worker import start_worker_thread, stop_worker_thread
-from app.review.runner import start_review_workers, stop_review_workers
+from app.review.jobs.runner import start_review_workers, stop_review_workers
 from app.routers import (
     auth,
     chat,

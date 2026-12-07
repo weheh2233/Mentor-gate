@@ -8,8 +8,8 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.models import ReviewJob
-from app.review import jobs
-from app.review.git_diff import resolve_commit
+from app.review.jobs import queue as jobs
+from app.review.diff.git_diff import resolve_commit
 from app.services.repo_config import resolve_user_repo, validate_repo_path
 
 

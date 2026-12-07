@@ -8,15 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.review.detectors import (
+from app.review.diff.detectors import (
     detect_config_keys,
     detect_dependencies,
     detect_migrations,
     detect_symbols,
     detect_tests,
 )
-from app.review.diff_parser import parse_unified_diff
-from app.review.git_diff import (
+from app.review.diff.diff_parser import parse_unified_diff
+from app.review.diff.git_diff import (
     MAX_DIFF_CHARS,
     ensure_repo_allowed,
     read_unified_diff,

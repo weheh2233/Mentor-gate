@@ -129,7 +129,7 @@ SSE `data:` 里统一放 JSON，node 级，不流 token：
 ```
 
 - 并发达到上限时，job 停在 `pending`，先发 `queue/waiting`；
-- 事件与 `ReviewState.timeline`（`app/review/state.py:45`）一一对应：节点返回的
+- 事件与 `ReviewState.timeline`（`app/review/workflow/state.py:45`）一一对应：节点返回的
   timeline 条目就是 `data` 的摘要来源；`tool_trace` 不进事件，只留在报告 JSON；
 - 进度事件不持久化；断线重连只查 job 状态，不重放历史事件。
 
@@ -141,8 +141,8 @@ SSE `data:` 里统一放 JSON，node 级，不流 token：
    固定 `thread_id = review:{job_id}`；
 3. **worker 领取**：`FOR UPDATE SKIP LOCKED` → `running`；并发已满则保持 `pending`，
    SSE 发 `queue/waiting`；
-4. `extract_change_facts`（`app/review/extractor.py`）提取 diff 事实；
-5. `build_review_graph(...)`（`app/review/graph.py:30`）编译（带 checkpointer）后
+4. `extract_change_facts`（`app/review/diff/extractor.py`）提取 diff 事实；
+5. `build_review_graph(...)`（`app/review/workflow/graph.py:30`）编译（带 checkpointer）后
    `astream(input_or_none, config with thread_id, stream_mode=["updates","custom"])`；
    - 有 checkpoint 且 `state.next` 非空 → `input=None` 续跑；
    - 否则传完整 input；
@@ -175,8 +175,8 @@ SSE `data:` 里统一放 JSON，node 级，不流 token：
   不把 SSE 格式写进节点。
 - **失败边界**：
   - 仓库/参数错误：`error` 事件，不产生 job 或报告；
-  - 节点内部失败：节点已有降级（`app/review/analyst.py:165`、
-    `app/review/doc_researcher.py`），报告照常生成并在“未覆盖项”标注；
+  - 节点内部失败：节点已有降级（`app/review/agents/analyst.py:165`、
+    `app/review/agents/doc_researcher.py`），报告照常生成并在“未覆盖项”标注；
   - 图整体异常：`error` 事件，不输出半成品报告（计划 §7.2）。
 
 ### 3.5 报告、job_id 与 review_jobs
@@ -219,9 +219,9 @@ review_jobs
 
 | 能力 | 当前实现 | 表面 |
 |---|---|---|
-| `release_review` | 审查图（`app/review/graph.py`） | 直接 workflow；chat tool（HITL） |
+| `release_review` | 审查图（`app/review/workflow/graph.py`） | 直接 workflow；chat tool（HITL） |
 | `get_review_status` | `review_jobs` 查询 | chat tool |
-| 代码读取 / git diff / git log / git show | `app/review/tools.py` + 新增 | 审查 `diff_analyst`；chat tools |
+| 代码读取 / git diff / git log / git show | `app/review/agents/tools.py` + 新增 | 审查 `diff_analyst`；chat tools |
 | 文档检索（workflow_docs） | `app/rag/retrieval.py:265 search_knowledge` | 审查 `doc_researcher` |
 | 文档检索（chat_kb） | 未来 Milvus 链路 | chat tool |
 | WebSearch / 时间 / 记忆 | `app/tools/*`、`app/mcp/client.py` | chat Agent |

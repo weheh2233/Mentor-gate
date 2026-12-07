@@ -5,7 +5,7 @@ from __future__ import annotations
 from langchain.tools import ToolRuntime, tool
 
 from app.database import SessionLocal
-from app.review.git_diff import GitDiffError, log_commits, show_commit
+from app.review.diff.git_diff import GitDiffError, log_commits, show_commit
 from app.services.repo_config import RepoConfigError, resolve_user_repo
 
 

@@ -1,6 +1,6 @@
 """unified diff 解析器测试：全部喂内联字符串，不依赖 git。"""
 
-from app.review.diff_parser import parse_unified_diff
+from app.review.diff.diff_parser import parse_unified_diff
 
 MODIFIED = """\
 diff --git a/app/x.py b/app/x.py

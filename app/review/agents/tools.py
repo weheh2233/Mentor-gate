@@ -13,9 +13,9 @@ from pathlib import Path
 from langchain_core.tools import tool
 
 from app.agents.code_tools import SandboxError, read_file
-from app.review.diff_parser import parse_unified_diff
-from app.review.git_diff import GitDiffError, read_unified_diff
-from app.review.render import render_file_diffs
+from app.review.diff.diff_parser import parse_unified_diff
+from app.review.diff.git_diff import GitDiffError, read_unified_diff
+from app.review.diff.render import render_file_diffs
 
 MAX_TOOL_DIFF_LINES = 400
 

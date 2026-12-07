@@ -28,7 +28,7 @@ from app.review.paths import (
     is_model_file,
     is_test_path,
 )
-from app.review.state import ReviewState
+from app.review.workflow.state import ReviewState
 from app.review.types import CheckResult
 
 

@@ -1,6 +1,6 @@
 """检测器测试：直接构造 FileDiff，不经过 git。"""
 
-from app.review.detectors import (
+from app.review.diff.detectors import (
     detect_config_keys,
     detect_dependencies,
     detect_migrations,

@@ -4,8 +4,8 @@ import json
 
 from langchain_core.messages import AIMessage
 
-from app.review.context import ReviewContext
-from app.review.graph import build_review_graph
+from app.review.workflow.context import ReviewContext
+from app.review.workflow.graph import build_review_graph
 
 
 class FakeAgent:
