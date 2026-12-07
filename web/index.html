@@ -1215,6 +1215,18 @@
       .workflow-report {
         margin-top: 10px;
       }
+      .chat-review-card {
+        margin: 12px 0;
+        padding: 14px 16px;
+        border: 1px solid #dfd4bf;
+        border-radius: 10px;
+        background: #fffdf9;
+      }
+      .chat-review-card h3 {
+        margin: 0 0 8px;
+        color: var(--green-dark);
+        font-size: 13px;
+      }
       .review-detail-dialog {
         width: min(920px, 100%);
         max-height: calc(100vh - 40px);
@@ -3693,6 +3705,16 @@
                 ><span class="settings-section-status" id="settings-model-status">正在读取…</span
                 ><span class="settings-arrow" aria-hidden="true">›</span>
               </button>
+              <button class="settings-section" type="button" data-settings-detail="repo">
+                <span class="settings-section-icon" aria-hidden="true"
+                  ><svg viewBox="0 0 24 24">
+                    <path d="M3 6h7l2 2h9v11H3V6Z" /></svg></span
+                ><span class="settings-section-copy"
+                  ><span class="settings-section-title">仓库绑定</span
+                  ><span class="settings-section-desc">配置审查和 git 工具读取的服务器仓库</span></span
+                ><span class="settings-section-status" id="settings-repo-status">配置仓库</span
+                ><span class="settings-arrow" aria-hidden="true">›</span>
+              </button>
               <button class="settings-section" type="button" data-settings-detail="password">
                 <span class="settings-section-icon" aria-hidden="true"
                   ><svg viewBox="0 0 24 24">
@@ -3793,6 +3815,46 @@
               </div>
               <div class="settings-notice">
                 测试连接只发送一条固定短消息，可能产生少量服务商费用；不会携带当前会话内容。
+              </div>
+            </form>
+          </div>
+          <div class="settings-detail hidden" id="settings-repo-detail">
+            <button class="settings-back" type="button" data-settings-back>‹ 返回个人设置</button>
+            <div class="settings-detail-head">
+              <span class="settings-eyebrow">仓库绑定</span>
+              <h1>绑定服务器上的代码仓库</h1>
+              <p>发布风险审查和 git 历史工具只读取这里绑定的仓库；路径必须位于服务端允许的父目录下。</p>
+            </div>
+            <form class="settings-card" id="repo-settings-form">
+              <h2>当前仓库</h2>
+              <p class="settings-card-desc" id="settings-repo-current">正在读取…</p>
+              <div class="settings-fields">
+                <label class="settings-field"
+                  >仓库绝对路径<input
+                    id="settings-repo-path"
+                    type="text"
+                    maxlength="1024"
+                    placeholder="D:\Pycharm\Pycharm_Projects\AI-bot"
+                    required
+                  /><span class="settings-field-help"
+                    >必须是服务端能访问的路径，且位于 AGENT_CODE_REPO_PARENT 下。</span
+                  ></label
+                ><label class="settings-field"
+                  >显示名称（可选）<input
+                    id="settings-repo-name"
+                    type="text"
+                    maxlength="200"
+                    placeholder="AI-bot"
+                /></label>
+              </div>
+              <div class="settings-actions">
+                <button class="settings-primary" type="submit">保存绑定</button>
+                <button class="settings-danger" id="delete-repo-settings" type="button">
+                  解除绑定
+                </button>
+              </div>
+              <div class="settings-notice">
+                一个账号只能绑定一个仓库；路径不会上传，只在服务端读取。
               </div>
             </form>
           </div>
@@ -4151,6 +4213,7 @@
                       ? state.settingsDetail
                         ? {
                             model: "模型连接",
+                            repo: "仓库绑定",
                             password: "账户安全",
                             appearance: "界面与输入",
                           }[state.settingsDetail] || "个人设置"
@@ -4818,6 +4881,9 @@
               new Date().toISOString(),
               result.elapsed,
             );
+          if (result.status !== "awaiting_approval" && result.review_job_id) {
+            openChatReviewCard(result.review_job_id);
+          }
         } catch (error) {
           $("approval-status").textContent = error.message;
           $("approval-submit").disabled = false;
@@ -5961,15 +6027,15 @@
         $("workflow-report").innerHTML = "";
       }
 
-      function workflowStep(node, status) {
+      function workflowStep(node, status, container = $("workflow-progress")) {
         const label = WORKFLOW_LABELS[node] || node;
-        let item = $("workflow-progress").querySelector(`[data-node="${node}"]`);
+        let item = container.querySelector(`[data-node="${node}"]`);
         if (!item) {
           item = document.createElement("div");
           item.className = "workflow-step";
           item.dataset.node = node;
           item.textContent = label;
-          $("workflow-progress").appendChild(item);
+          container.appendChild(item);
         }
         item.classList.toggle("done", status === "done");
         item.classList.toggle("waiting", status === "waiting");
@@ -6012,6 +6078,88 @@
           URL.revokeObjectURL(url);
         } catch (error) {
           showNotice(error.message, true);
+        }
+      }
+
+      function renderChatReviewReport(footer, jobId) {
+        footer.innerHTML = "";
+        const done = document.createElement("div");
+        done.className = "workflow-done";
+        done.textContent = "报告生成完毕";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "primary-button";
+        button.textContent = "下载 Markdown";
+        button.addEventListener("click", () => downloadWorkflowReport(jobId));
+        footer.append(done, button);
+      }
+
+      async function openChatReviewCard(jobId) {
+        const card = document.createElement("div");
+        card.className = "chat-review-card";
+        const head = document.createElement("h3");
+        head.textContent = `发布风险审查 · ${jobId.slice(0, 8)}`;
+        const steps = document.createElement("div");
+        steps.className = "workflow-progress";
+        const footer = document.createElement("div");
+        footer.className = "workflow-report";
+        card.append(head, steps, footer);
+        messages.appendChild(card);
+        messages.scrollTop = messages.scrollHeight;
+
+        try {
+          const response = await api(
+            `/release-review/jobs/${encodeURIComponent(jobId)}/stream`,
+          );
+          if (!response.body) throw new Error("浏览器不支持流式响应");
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const events = buffer.split(/\r?\n\r?\n/);
+            buffer = events.pop() || "";
+            for (const event of events) {
+              if (event.startsWith(":")) continue;
+              const line = event
+                .split(/\r?\n/)
+                .find((item) => item.startsWith("data:"));
+              if (!line) continue;
+              const raw = line.slice(5).trimStart();
+              if (raw === "[DONE]") continue;
+              let payload;
+              try {
+                payload = JSON.parse(raw);
+              } catch {
+                continue;
+              }
+              if (payload.type === "started") {
+                workflowStep(
+                  "queue",
+                  payload.status === "pending" ? "waiting" : "done",
+                  steps,
+                );
+              } else if (payload.type === "progress") {
+                workflowStep("queue", "done", steps);
+                workflowStep(payload.node, payload.status, steps);
+              } else if (payload.type === "report") {
+                renderChatReviewReport(footer, jobId);
+              } else if (payload.type === "error") {
+                const errorLine = document.createElement("div");
+                errorLine.className = "workflow-error";
+                errorLine.textContent = payload.detail || "审查失败";
+                footer.appendChild(errorLine);
+              }
+            }
+            messages.scrollTop = messages.scrollHeight;
+          }
+        } catch (error) {
+          const errorLine = document.createElement("div");
+          errorLine.className = "workflow-error";
+          errorLine.textContent = error.message;
+          footer.appendChild(errorLine);
         }
       }
 
@@ -6163,6 +6311,7 @@
         if (detail) {
           $("settings-" + detail + "-detail").classList.remove("hidden");
           if (detail === "model") loadModelSettings();
+          if (detail === "repo") loadRepoSettings();
           if (detail === "appearance") loadAppearanceSettings();
         }
         // 各详情共用同一滚动容器；切页时不能沿用上一页的滚动位置。
@@ -6200,6 +6349,24 @@
         document.querySelector(`input[name="settings-theme"][value="${theme}"]`).checked = true;
         updateAppearanceSummary();
       }
+      async function loadRepoSettings() {
+        try {
+          const data = await (await api("/settings/repo")).json();
+          const configured = Boolean(data.configured);
+          $("settings-repo-current").textContent = configured
+            ? `已绑定：${data.repo_name || data.repo_path}（${data.repo_path}）`
+            : "尚未绑定仓库。";
+          $("settings-repo-path").value = data.repo_path || "";
+          $("settings-repo-name").value = data.repo_name || "";
+          $("delete-repo-settings").classList.toggle("hidden", !configured);
+          $("settings-repo-status").textContent = configured
+            ? data.repo_name || "已绑定"
+            : "未绑定";
+        } catch (error) {
+          $("settings-repo-current").textContent = `读取失败：${error.message}`;
+        }
+      }
+
       async function loadModelSettings() {
         if (!state.token) return;
         try {
@@ -6489,6 +6656,34 @@
       document
         .querySelectorAll("[data-settings-back]")
         .forEach((button) => button.addEventListener("click", () => setSettingsDetail(null)));
+      $("repo-settings-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const path = $("settings-repo-path").value.trim();
+        const name = $("settings-repo-name").value.trim() || null;
+        try {
+          await api("/settings/repo", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path, name }),
+          });
+          await loadRepoSettings();
+          showNotice("仓库已绑定");
+          if (state.workflowActive) await loadWorkflowRepo();
+        } catch (error) {
+          showNotice(error.message, true);
+        }
+      });
+      $("delete-repo-settings").addEventListener("click", async () => {
+        if (!confirm("解除当前仓库绑定？")) return;
+        try {
+          await api("/settings/repo", { method: "DELETE" });
+          await loadRepoSettings();
+          showNotice("已解除仓库绑定");
+          if (state.workflowActive) await loadWorkflowRepo();
+        } catch (error) {
+          showNotice(error.message, true);
+        }
+      });
       $("model-settings-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         const body = {

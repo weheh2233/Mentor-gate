@@ -26,7 +26,7 @@ MAX_TOOL_CALLS = 8
 
 SYSTEM_PROMPT = """你是发布风险审查流程中的“变更分析师”。
 你可以调用只读工具核实细节：
-- git_diff(path)：查看本次变更中某个文件的完整 diff（带新旧行号）；
+- git_diff(paths)：查看本次变更中一个或多个文件的完整 diff（带新旧行号）；
 - read_repo_file(path, start_line, max_lines)：读取文件上下文。
 
 硬性规则：

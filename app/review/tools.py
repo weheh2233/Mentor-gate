@@ -33,23 +33,25 @@ def make_review_tools(repo: Path, base_sha: str, head_sha: str) -> list:
     repo = repo.resolve()
 
     @tool
-    def git_diff(path: str, max_lines: int = MAX_TOOL_DIFF_LINES) -> str:
-        """查看本次变更中某个文件的 diff，返回带新旧行号的文本。
+    def git_diff(paths: list[str], max_lines: int = MAX_TOOL_DIFF_LINES) -> str:
+        """查看本次变更中一个或多个文件的 diff，返回带新旧行号的文本。
 
-        path 为仓库内相对路径，例如 "app/config.py"。
-        只看该文件是否真的出现在本次 diff 里；没有改动会明确告诉你。
+        paths 是仓库内相对路径列表，例如 ["app/config.py", "app/api.py"]。
+        只看这些文件是否真的出现在本次 diff 里；没有改动会明确告诉你。
         """
+        if not paths:
+            return "错误：paths 不能为空"
         try:
-            rel = _safe_relpath(path)
-            text = read_unified_diff(repo, base_sha, head_sha, paths=[rel])
+            rels = [_safe_relpath(path) for path in paths]
+            text = read_unified_diff(repo, base_sha, head_sha, paths=rels)
         except (ValueError, GitDiffError) as exc:
             return f"错误：{exc}"
         if not text.strip():
-            return f"本次变更没有该文件的改动：{rel}"
+            return f"本次变更没有这些文件的改动：{', '.join(rels)}"
 
         diffs, gaps = parse_unified_diff(text)
         if not diffs:
-            return f"无法解析该文件的 diff：{rel}"
+            return f"无法解析这些文件的 diff：{', '.join(rels)}"
         limit = max(20, min(int(max_lines), MAX_TOOL_DIFF_LINES))
         rendered = render_file_diffs(diffs, max_lines=limit)
         if gaps:

@@ -1,11 +1,13 @@
 """聊天接口：同步对话、HITL 恢复、SSE 流式、生成任务暂停/恢复/取消。"""
 
 import asyncio
+import json
 import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 from sqlalchemy.orm import Session
 
@@ -26,6 +28,17 @@ from app.services.chat_stream_service import run_producer, stream_events
 from app.services.persona_service import bind_persona_after_chat, context_for_thread
 
 router = APIRouter(tags=["chat"])
+
+
+def _review_job_id(state) -> str | None:
+    """从最近的 release_review ToolMessage 里取 job_id。"""
+    for message in reversed((state.values.get("messages") if state else None) or []):
+        if isinstance(message, ToolMessage) and message.name == "release_review":
+            try:
+                return json.loads(message.content).get("job_id")
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 @router.post("/chat")
@@ -71,7 +84,11 @@ async def chat(
                 return JSONResponse(pending, status_code=202)
             elapsed = round(time.perf_counter() - start_time, 2)
             await chat_service.store_assistant_timing(agent, config, elapsed)
-            return {"reply": result["messages"][-1].content, "elapsed": elapsed}
+            return {
+                "reply": result["messages"][-1].content,
+                "elapsed": elapsed,
+                "review_job_id": _review_job_id(state),
+            }
     except HTTPException:
         raise
     except Exception as exc:
@@ -115,7 +132,11 @@ async def chat_resume(
                 return JSONResponse(pending, status_code=202)
             elapsed = round(time.perf_counter() - start_time, 2)
             await chat_service.store_assistant_timing(agent, config, elapsed)
-            return {"reply": result["messages"][-1].content, "elapsed": elapsed}
+            return {
+                "reply": result["messages"][-1].content,
+                "elapsed": elapsed,
+                "review_job_id": _review_job_id(state),
+            }
     except HTTPException:
         raise
     except Exception as exc:

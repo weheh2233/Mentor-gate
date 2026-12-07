@@ -39,11 +39,13 @@ def tools(tmp_path, monkeypatch):
         "def f():\n    return 1\n\nVALUE = 1\n", encoding="utf-8",
     )
     (path / "app" / "other.py").write_text("OTHER = 1\n", encoding="utf-8")
+    (path / "app" / "y.py").write_text("Y = 1\n", encoding="utf-8")
     base = _commit(path, "init")
 
     (path / "app" / "x.py").write_text(
         "def f():\n    return 2\n\nVALUE = 1\n", encoding="utf-8",
     )
+    (path / "app" / "y.py").write_text("Y = 2\n", encoding="utf-8")
     (path / ".env.example").write_text("SECRET=1\n", encoding="utf-8")
     head = _commit(path, "change")
 
@@ -53,7 +55,7 @@ def tools(tmp_path, monkeypatch):
 def test_git_diff_returns_numbered_lines(tools):
     git_tool, _ = tools
 
-    out = git_tool.invoke({"path": "app/x.py"})
+    out = git_tool.invoke({"paths": ["app/x.py"]})
 
     assert "app/x.py" in out
     assert "return 1" in out and "return 2" in out
@@ -61,12 +63,22 @@ def test_git_diff_returns_numbered_lines(tools):
     assert "VALUE = 1" in out  # 上下文行也在
 
 
+def test_git_diff_multiple_files(tools):
+    git_tool, _ = tools
+
+    out = git_tool.invoke({"paths": ["app/x.py", "app/y.py"]})
+
+    assert "app/x.py" in out and "app/y.py" in out
+    assert "return 1" in out and "return 2" in out
+    assert "Y = 1" in out and "Y = 2" in out
+
+
 def test_git_diff_for_unchanged_file(tools):
     git_tool, _ = tools
 
-    out = git_tool.invoke({"path": "app/other.py"})
+    out = git_tool.invoke({"paths": ["app/other.py"]})
 
-    assert "没有该文件的改动" in out
+    assert "没有这些文件的改动" in out
 
 
 def test_git_diff_rejects_absolute_and_parent_paths(tools):
@@ -77,7 +89,7 @@ def test_git_diff_rejects_absolute_and_parent_paths(tools):
 
 
 def out_error(tool, path: str) -> bool:
-    return tool.invoke({"path": path}).startswith("错误：")
+    return tool.invoke({"paths": [path]}).startswith("错误：")
 
 
 def test_read_repo_file_returns_numbered_context(tools):

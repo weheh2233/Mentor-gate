@@ -52,6 +52,30 @@ async def _stream_events(job_id: str, queue: asyncio.Queue):
     yield encode_event("[DONE]", sequence)
 
 
+async def _job_stream_events(job_id: str, status: str, queue: asyncio.Queue):
+    sequence = 1
+    try:
+        yield encode_event(
+            {"type": "started", "job_id": job_id, "status": status}, sequence
+        )
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), 15)
+            except TimeoutError:
+                yield ": keepalive\n\n"
+                continue
+
+            sequence += 1
+            yield encode_event(event, sequence)
+            if event.get("type") in ("report", "error"):
+                break
+    finally:
+        review_events.unsubscribe(job_id, queue)
+
+    sequence += 1
+    yield encode_event("[DONE]", sequence)
+
+
 async def _terminal_events(job: ReviewJob):
     sequence = 1
     yield encode_event(
@@ -131,6 +155,36 @@ def get_review_job(
     if job is None or job.user_id != current.id:
         raise HTTPException(404, "审查任务不存在")
     return _job_dict(job)
+
+
+@router.get("/release-review/jobs/{job_id}/stream")
+async def stream_review_job(
+    job_id: str,
+    current: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = jobs.get_job(db, job_id)
+    if job is None or job.user_id != current.id:
+        raise HTTPException(404, "审查任务不存在")
+
+    if job.status in ("succeeded", "failed", "cancelled"):
+        return StreamingResponse(
+            _terminal_events(job), media_type="text/event-stream", headers=SSE_HEADERS
+        )
+
+    queue = review_events.subscribe(job_id)
+    db.refresh(job)
+    if job.status in ("succeeded", "failed", "cancelled"):
+        review_events.unsubscribe(job_id, queue)
+        return StreamingResponse(
+            _terminal_events(job), media_type="text/event-stream", headers=SSE_HEADERS
+        )
+
+    return StreamingResponse(
+        _job_stream_events(job_id, job.status, queue),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
 
 
 @router.get("/release-review/jobs/{job_id}/report")
