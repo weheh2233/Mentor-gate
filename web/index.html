@@ -1057,6 +1057,180 @@
           font-size: 27px;
         }
       }
+      .mode-options {
+        display: grid;
+        gap: 10px;
+        padding: 18px 24px;
+      }
+      .mode-option {
+        display: grid;
+        gap: 4px;
+        padding: 14px 16px;
+        text-align: left;
+        color: var(--ink);
+        border: 1px solid #e2d9c8;
+        border-radius: 10px;
+        background: #fffdf9;
+        cursor: pointer;
+      }
+      .mode-option:hover {
+        border-color: var(--green);
+        background: var(--green-soft);
+      }
+      .mode-option strong {
+        font-size: 14px;
+      }
+      .mode-option span {
+        color: #707974;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .workflow-panel {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 28px clamp(18px, 4vw, 56px);
+      }
+      .workflow-head h1 {
+        margin: 6px 0 8px;
+        font: 600 30px/1.2 Georgia, "Songti SC", serif;
+      }
+      .workflow-head p {
+        margin: 0 0 18px;
+        color: #707974;
+        font-size: 13px;
+      }
+      .workflow-repo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding: 10px 12px;
+        color: #53605a;
+        border: 1px solid #e5ddcf;
+        border-radius: 8px;
+        background: #fffdf9;
+        font-size: 12px;
+      }
+      .workflow-repo-edit {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .workflow-repo-edit input,
+      .workflow-form input,
+      .workflow-form select {
+        width: 100%;
+        min-height: 36px;
+        padding: 0 10px;
+        color: var(--ink);
+        border: 1px solid #ddd9cf;
+        border-radius: 6px;
+        background: #fffdf9;
+        font-size: 12px;
+      }
+      .workflow-form {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .workflow-form label {
+        display: grid;
+        gap: 6px;
+        color: #675c4c;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .workflow-form .workflow-preset {
+        grid-column: 1 / -1;
+      }
+      #workflow-start {
+        grid-column: 2;
+        align-self: end;
+        min-height: 36px;
+      }
+      .workflow-recent {
+        display: grid;
+        gap: 6px;
+        max-height: 280px;
+        overflow: auto;
+        margin-bottom: 18px;
+        padding-right: 4px;
+      }
+      .workflow-commit {
+        display: grid;
+        grid-template-columns: 78px 96px 1fr;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 10px;
+        text-align: left;
+        color: #53605a;
+        border: 1px solid #eee5d6;
+        border-radius: 6px;
+        background: #fffdf9;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .workflow-commit:hover {
+        border-color: var(--green);
+        background: var(--green-soft);
+      }
+      .workflow-commit code {
+        color: var(--green-dark);
+      }
+      .workflow-progress {
+        display: grid;
+        gap: 6px;
+      }
+      .workflow-step {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: #53605a;
+        font-size: 12px;
+      }
+      .workflow-step::before {
+        content: "○";
+        color: #a29a8d;
+      }
+      .workflow-step.done::before {
+        content: "✓";
+        color: var(--green);
+      }
+      .workflow-step.waiting::before {
+        content: "…";
+      }
+      .workflow-done {
+        margin-top: 14px;
+        color: var(--green-dark);
+        font-weight: 700;
+      }
+      .workflow-error {
+        margin-top: 14px;
+        color: #9b3b2f;
+        font-size: 12px;
+      }
+      .workflow-report {
+        margin-top: 10px;
+      }
+      .review-detail-dialog {
+        width: min(920px, 100%);
+        max-height: calc(100vh - 40px);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .review-detail-body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 18px 24px;
+      }
+      .review-detail-body .history-empty {
+        margin: 0;
+      }
       body.modal-open {
         overflow: hidden;
       }
@@ -3041,6 +3215,8 @@
               <span class="nav-icon" aria-hidden="true">◌</span>学习对话</button
             ><button class="nav-item" id="focus-history" type="button">
               <span class="nav-icon" aria-hidden="true">↶</span>历史会话</button
+            ><button class="nav-item" id="focus-reviews" type="button">
+              <span class="nav-icon" aria-hidden="true">✓</span>审查记录</button
             ><button class="nav-item" id="focus-docs" type="button">
               <span class="nav-icon" aria-hidden="true">▤</span>我的资料</button
             ><button class="nav-item" id="focus-personas" type="button">
@@ -3141,6 +3317,44 @@
                 应用角色最新版
               </button>
             </div>
+            <section class="workflow-panel hidden" id="workflow-panel" aria-label="发布风险审查">
+              <div class="workflow-head">
+                <span class="welcome-eyebrow"><span aria-hidden="true">●</span> RELEASE REVIEW</span>
+                <h1>发布风险审查</h1>
+                <p>选择 commit 范围。任务在后台执行，完成后可下载报告。</p>
+              </div>
+              <div class="workflow-repo">
+                <span id="workflow-repo-text">仓库：读取中…</span>
+                <button class="quiet-button hidden" id="workflow-repo-toggle" type="button">
+                  更换仓库
+                </button>
+              </div>
+              <div class="workflow-repo-edit hidden" id="workflow-repo-edit">
+                <input
+                  id="workflow-repo-input"
+                  placeholder="服务器可访问的仓库绝对路径"
+                />
+                <button class="quiet-button" id="workflow-repo-save" type="button">保存</button>
+              </div>
+              <div class="workflow-form">
+                <label class="workflow-preset"
+                  >范围预设
+                  <select id="workflow-preset">
+                    <option value="last">最近一次提交</option>
+                    <option value="last5">最近 5 次提交</option>
+                    <option value="branch">当前分支 vs 其他分支</option>
+                    <option value="tag">最近 tag 到 HEAD</option>
+                    <option value="custom">自定义</option>
+                  </select>
+                </label>
+                <label>base<input id="workflow-base" placeholder="commit / branch / tag" /></label>
+                <label>head<input id="workflow-head" placeholder="commit / branch / tag" /></label>
+                <button id="workflow-start" class="primary-button" type="button">开始审查</button>
+              </div>
+              <div class="workflow-progress" id="workflow-progress"></div>
+              <div class="workflow-report" id="workflow-report"></div>
+              <div class="workflow-recent" id="workflow-recent"></div>
+            </section>
             <section class="messages" id="messages" aria-live="polite" aria-label="聊天消息">
               <div class="welcome" id="welcome">
                 <span class="welcome-eyebrow"><span aria-hidden="true">●</span> 学习工作台</span>
@@ -3334,6 +3548,31 @@
             </div>
             <div class="history-list" id="history-list">
               <div class="history-empty">正在读取历史会话…</div>
+            </div>
+          </div>
+        </section>
+        <section class="history-workspace hidden" id="reviews-view" aria-label="审查记录">
+          <div class="history-inner">
+            <div class="history-header">
+              <div>
+                <span class="documents-eyebrow">审查记录</span>
+                <h1>发布风险审查</h1>
+                <p>查看已启动的审查任务、状态和报告。</p>
+              </div>
+              <div class="history-tools">
+                <button
+                  class="quiet-button"
+                  id="refresh-reviews"
+                  type="button"
+                  aria-label="刷新审查记录"
+                  title="刷新审查记录"
+                >
+                  ↻
+                </button>
+              </div>
+            </div>
+            <div class="history-list" id="review-list">
+              <div class="history-empty">正在读取审查记录…</div>
             </div>
           </div>
         </section>
@@ -3724,6 +3963,78 @@
         </div>
       </div>
     </section>
+    <section
+      class="approval-modal hidden"
+      id="mode-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mode-title"
+    >
+      <div class="approval-backdrop" id="mode-backdrop" aria-hidden="true"></div>
+      <div class="approval-dialog">
+        <div class="approval-header">
+          <div class="approval-shield" aria-hidden="true">◇</div>
+          <div>
+            <div class="approval-kicker">NEW SESSION</div>
+            <h2 id="mode-title">选择会话模式</h2>
+            <p>聊天问答，或对一段 commit 范围生成发布风险审查报告。</p>
+          </div>
+        </div>
+        <div class="mode-options">
+          <button class="mode-option" data-mode="chat" type="button">
+            <strong>学习对话</strong>
+            <span>基于记忆、资料与工具的教学问答</span>
+          </button>
+          <button class="mode-option" data-mode="workflow" type="button">
+            <strong>发布风险审查</strong>
+            <span>选 commit 范围，后台生成风险报告</span>
+          </button>
+          <button class="mode-option" data-mode="other" type="button">
+            <strong>描述历史改动</strong>
+            <span>先让 Agent 帮你找 commit，再决定是否审查</span>
+          </button>
+        </div>
+        <div class="approval-footer">
+          <button class="quiet-button" id="mode-cancel" type="button">取消</button>
+        </div>
+      </div>
+    </section>
+    <section
+      class="approval-modal hidden"
+      id="review-detail-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-detail-title"
+    >
+      <div class="approval-backdrop" id="review-detail-backdrop" aria-hidden="true"></div>
+      <div class="approval-dialog review-detail-dialog">
+        <div class="approval-header">
+          <div class="approval-shield" aria-hidden="true">◇</div>
+          <div>
+            <div class="approval-kicker">REVIEW DETAIL</div>
+            <h2 id="review-detail-title">审查详情</h2>
+            <p id="review-detail-meta"></p>
+          </div>
+        </div>
+        <div class="review-detail-body">
+          <div class="markdown-body" id="review-detail-preview"></div>
+          <div class="history-empty hidden" id="review-detail-empty"></div>
+        </div>
+        <div class="approval-footer">
+          <div class="approval-note" id="review-detail-status"></div>
+          <div class="approval-buttons">
+            <button class="quiet-button" id="review-detail-close" type="button">关闭</button>
+            <button
+              class="modal-approve modal-submit hidden"
+              id="review-detail-download"
+              type="button"
+            >
+              下载 Markdown
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
     <dialog class="code-dialog" id="code-dialog" aria-labelledby="code-dialog-title">
       <div class="code-dialog-head">
         <span id="code-dialog-title">代码</span
@@ -3759,6 +4070,11 @@
         historyQuery: "",
         historyTag: "",
         pendingImages: [],
+        workflowActive: false,
+        workflowRunning: false,
+        workflowJobId: null,
+        workflowRefs: null,
+        reviewDetailJob: null,
       };
       const $ = (id) => document.getElementById(id),
         messages = $("messages");
@@ -3816,28 +4132,45 @@
       function updateTopbar() {
         const docs = state.view === "docs",
           history = state.view === "history",
+          reviews = state.view === "reviews",
           personas = state.view === "personas",
           settings = state.view === "settings",
           chat = state.view === "chat";
-        $("workspace-title").textContent = docs
-          ? "我的资料"
-          : history
-            ? "历史会话"
-            : personas
-              ? "角色设定"
-              : settings
-                ? state.settingsDetail
-                  ? { model: "模型连接", password: "账户安全", appearance: "界面与输入" }[
-                      state.settingsDetail
-                    ] || "个人设置"
-                  : "个人设置"
-                : state.conversationTitle || "学习对话";
-        $("edit-thread-title").classList.toggle("hidden", !(chat && state.conversationTitle));
+        $("workspace-title").textContent =
+          chat && state.workflowActive
+            ? "发布风险审查"
+            : docs
+              ? "我的资料"
+              : history
+                ? "历史会话"
+                : reviews
+                  ? "审查记录"
+                  : personas
+                    ? "角色设定"
+                    : settings
+                      ? state.settingsDetail
+                        ? {
+                            model: "模型连接",
+                            password: "账户安全",
+                            appearance: "界面与输入",
+                          }[state.settingsDetail] || "个人设置"
+                        : "个人设置"
+                      : state.conversationTitle || "学习对话";
+        $("edit-thread-title").classList.toggle(
+          "hidden",
+          !(chat && state.conversationTitle && !state.workflowActive),
+        );
         $("thread-title-edit").classList.add("hidden");
-        $("persona-picker").classList.toggle("hidden", !chat);
+        $("persona-picker").classList.toggle("hidden", !chat || state.workflowActive);
         $("new-chat").classList.toggle("hidden", !chat);
-        $("export-markdown").classList.toggle("hidden", !(chat && state.conversationExists));
-        $("export-image").classList.toggle("hidden", !(chat && state.conversationExists));
+        $("export-markdown").classList.toggle(
+          "hidden",
+          !(chat && state.conversationExists && !state.workflowActive),
+        );
+        $("export-image").classList.toggle(
+          "hidden",
+          !(chat && state.conversationExists && !state.workflowActive),
+        );
       }
       function updateAccount() {
         const loggedIn = Boolean(state.token);
@@ -3846,19 +4179,24 @@
         $("account-status").textContent = loggedIn ? "会话与资料已同步" : "登录以同步会话和资料";
         $("logout-button").classList.toggle("hidden", !loggedIn);
         $("thread-label").textContent =
-          state.view === "docs"
-            ? "管理资料 · 上传后可在聊天中检索"
-            : state.view === "history"
-              ? "选择一条记录继续对话"
-              : state.view === "personas"
-                ? "管理角色定位与表达风格"
-                : state.view === "settings"
-                  ? "管理连接、账户与浏览器偏好"
-                  : `当前会话 · ${state.threadId.slice(0, 18)}`;
+          state.view === "chat" && state.workflowActive
+            ? "发布风险审查 · 选择 commit 范围"
+            : state.view === "docs"
+              ? "管理资料 · 上传后可在聊天中检索"
+              : state.view === "history"
+                ? "选择一条记录继续对话"
+                : state.view === "reviews"
+                  ? "查看审查任务与报告"
+                  : state.view === "personas"
+                    ? "管理角色定位与表达风格"
+                    : state.view === "settings"
+                      ? "管理连接、账户与浏览器偏好"
+                      : `当前会话 · ${state.threadId.slice(0, 18)}`;
         updateTopbar();
       }
       function resetConversationState() {
         closeApproval();
+        resetWorkflowSurface();
         setBusy(false);
         state.threadId = makeThreadId();
         state.conversationTitle = null;
@@ -5433,17 +5771,347 @@
         }
       });
       document.addEventListener("keydown", (event) => {
+        if (
+          event.key === "Escape" &&
+          !$("review-detail-modal").classList.contains("hidden")
+        ) {
+          event.preventDefault();
+          closeReviewDetail();
+          return;
+        }
+        if (event.key === "Escape" && !$("mode-modal").classList.contains("hidden")) {
+          event.preventDefault();
+          closeModeModal();
+          return;
+        }
         if (event.key === "Escape" && !$("approval-modal").classList.contains("hidden")) {
           event.preventDefault();
           $("approval-submit").focus();
         }
       });
-      $("new-chat").addEventListener("click", async () => {
+      const WORKFLOW_LABELS = {
+        queue: "排队",
+        extract: "解析变更",
+        scope: "确定检查项",
+        diff_analyst: "变更分析",
+        doc_researcher: "文档检索",
+        deterministic_checks: "确定性检查",
+        report_writer: "生成报告",
+      };
+
+      function resetWorkflowSurface() {
+        state.workflowActive = false;
+        state.workflowRunning = false;
+        state.workflowJobId = null;
+        $("workflow-panel").classList.add("hidden");
+        $("messages").classList.remove("hidden");
+        document.querySelector(".composer-wrap").classList.remove("hidden");
+        $("persona-picker").classList.remove("hidden");
+        $("workflow-progress").innerHTML = "";
+        $("workflow-report").innerHTML = "";
+        $("workflow-recent").innerHTML = "";
+      }
+
+      function openModeModal() {
+        $("mode-modal").classList.remove("hidden");
+        document.body.classList.add("modal-open");
+        $("mode-modal").querySelector(".mode-option").focus();
+      }
+
+      function closeModeModal() {
+        $("mode-modal").classList.add("hidden");
+        document.body.classList.remove("modal-open");
+      }
+
+      async function enterChatMode() {
         await cancelActiveTurn();
         resetConversationState();
         focusWorkspace("chat");
         updateAccount();
+        $("message-input").placeholder = "输入问题……";
         $("message-input").focus();
+      }
+
+      async function enterWorkflowMode() {
+        await cancelActiveTurn();
+        resetConversationState();
+        state.workflowActive = true;
+        focusWorkspace("chat");
+        $("workflow-panel").classList.remove("hidden");
+        $("messages").classList.add("hidden");
+        document.querySelector(".composer-wrap").classList.add("hidden");
+        $("persona-picker").classList.add("hidden");
+        await loadWorkflowRepo();
+        await loadWorkflowRefs();
+      }
+
+      async function chooseMode(mode) {
+        closeModeModal();
+        if (mode === "workflow") {
+          await enterWorkflowMode();
+          return;
+        }
+        await enterChatMode();
+        if (mode === "other") {
+          $("message-input").placeholder =
+            "描述你想审查的历史改动，例如：我记得以前写过登录重试那块……";
+          showNotice("描述你想审查的历史改动，我会先帮你找 commit");
+        }
+      }
+
+      async function loadWorkflowRepo() {
+        try {
+          const response = await api("/settings/repo");
+          renderWorkflowRepo(await response.json());
+        } catch (error) {
+          showNotice(error.message, true);
+        }
+      }
+
+      function renderWorkflowRepo(data) {
+        const configured = Boolean(data.configured);
+        $("workflow-repo-text").textContent = configured
+          ? `仓库：${data.repo_name || data.repo_path}`
+          : "仓库：未绑定";
+        $("workflow-repo-toggle").classList.toggle("hidden", !configured);
+        $("workflow-repo-edit").classList.toggle("hidden", configured);
+        $("workflow-repo-input").value = data.repo_path || "";
+      }
+
+      async function saveWorkflowRepo() {
+        const path = $("workflow-repo-input").value.trim();
+        if (!path) {
+          showNotice("请输入仓库路径", true);
+          return;
+        }
+        try {
+          const response = await api("/settings/repo", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path }),
+          });
+          renderWorkflowRepo(await response.json());
+          await loadWorkflowRefs();
+          showNotice("仓库已绑定");
+        } catch (error) {
+          showNotice(error.message, true);
+        }
+      }
+
+      async function loadWorkflowRefs() {
+        try {
+          const response = await api("/release-review/refs?limit=20");
+          state.workflowRefs = await response.json();
+          renderWorkflowRecent(state.workflowRefs.recent_commits || []);
+          applyWorkflowPreset();
+        } catch (error) {
+          showNotice(error.message, true);
+        }
+      }
+
+      function renderWorkflowRecent(commits) {
+        const box = $("workflow-recent");
+        box.innerHTML = "";
+        commits.forEach((commit, index) => {
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "workflow-commit";
+          const sha = document.createElement("code");
+          sha.textContent = commit.sha;
+          const date = document.createElement("span");
+          date.textContent = commit.date;
+          const subject = document.createElement("strong");
+          subject.textContent = commit.subject;
+          row.append(sha, date, subject);
+          row.addEventListener("click", () => {
+            $("workflow-head").value = commit.sha;
+            $("workflow-base").value = commits[index + 1]?.sha || "HEAD~1";
+            $("workflow-preset").value = "custom";
+          });
+          box.appendChild(row);
+        });
+      }
+
+      function applyWorkflowPreset() {
+        const preset = $("workflow-preset").value;
+        if (preset === "custom") return;
+        let base = "HEAD~1";
+        let head = "HEAD";
+        if (preset === "last5") base = "HEAD~5";
+        if (preset === "branch") {
+          const branches = state.workflowRefs?.branches || [];
+          head = branches[0] || "HEAD";
+          base = branches.find((item) => item !== head) || "main";
+          if (base === head) {
+            base = "HEAD~5";
+            head = "HEAD";
+          }
+        }
+        if (preset === "tag") {
+          const tags = state.workflowRefs?.tags || [];
+          if (tags[0]) base = tags[0];
+        }
+        $("workflow-base").value = base;
+        $("workflow-head").value = head;
+      }
+
+      function resetWorkflowProgress() {
+        state.workflowJobId = null;
+        $("workflow-progress").innerHTML = "";
+        $("workflow-report").innerHTML = "";
+      }
+
+      function workflowStep(node, status) {
+        const label = WORKFLOW_LABELS[node] || node;
+        let item = $("workflow-progress").querySelector(`[data-node="${node}"]`);
+        if (!item) {
+          item = document.createElement("div");
+          item.className = "workflow-step";
+          item.dataset.node = node;
+          item.textContent = label;
+          $("workflow-progress").appendChild(item);
+        }
+        item.classList.toggle("done", status === "done");
+        item.classList.toggle("waiting", status === "waiting");
+      }
+
+      function addWorkflowError(detail) {
+        const item = document.createElement("div");
+        item.className = "workflow-error";
+        item.textContent = detail || "审查失败";
+        $("workflow-report").appendChild(item);
+      }
+
+      function showWorkflowReport(data) {
+        state.workflowJobId = data.job_id || state.workflowJobId;
+        const box = $("workflow-report");
+        box.innerHTML = "";
+        const done = document.createElement("div");
+        done.className = "workflow-done";
+        done.textContent = "报告生成完毕";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "primary-button";
+        button.textContent = "下载 Markdown";
+        button.addEventListener("click", () => downloadWorkflowReport(state.workflowJobId));
+        box.append(done, button);
+      }
+
+      async function downloadWorkflowReport(jobId) {
+        if (!jobId) return;
+        try {
+          const response = await api(
+            `/release-review/jobs/${encodeURIComponent(jobId)}/report`,
+          );
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `${jobId}.md`;
+          link.click();
+          URL.revokeObjectURL(url);
+        } catch (error) {
+          showNotice(error.message, true);
+        }
+      }
+
+      function handleWorkflowEvent(payload) {
+        if (payload.type === "started") {
+          state.workflowJobId = payload.job_id;
+          workflowStep("queue", "waiting");
+          return;
+        }
+        if (payload.type === "progress") {
+          workflowStep("queue", "done");
+          workflowStep(payload.node, payload.status);
+          return;
+        }
+        if (payload.type === "report") {
+          showWorkflowReport(payload.data || {});
+          return;
+        }
+        if (payload.type === "error") {
+          addWorkflowError(payload.detail);
+        }
+      }
+
+      async function runWorkflowReview() {
+        if (state.workflowRunning) return;
+        const base = $("workflow-base").value.trim();
+        const head = $("workflow-head").value.trim();
+        if (!base || !head) {
+          showNotice("请填写 base 和 head", true);
+          return;
+        }
+
+        resetWorkflowProgress();
+        state.workflowRunning = true;
+        $("workflow-start").disabled = true;
+        $("workflow-start").textContent = "审查中…";
+        try {
+          const response = await api("/release-review/stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ base, head }),
+          });
+          if (!response.body) throw new Error("浏览器不支持流式响应");
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const events = buffer.split(/\r?\n\r?\n/);
+            buffer = events.pop() || "";
+            for (const event of events) {
+              if (event.startsWith(":")) continue;
+              const line = event
+                .split(/\r?\n/)
+                .find((item) => item.startsWith("data:"));
+              if (!line) continue;
+              const raw = line.slice(5).trimStart();
+              if (raw === "[DONE]") continue;
+              let payload;
+              try {
+                payload = JSON.parse(raw);
+              } catch {
+                continue;
+              }
+              handleWorkflowEvent(payload);
+            }
+          }
+        } catch (error) {
+          showNotice(error.message || "审查请求失败", true);
+          addWorkflowError(error.message);
+        } finally {
+          state.workflowRunning = false;
+          $("workflow-start").disabled = false;
+          $("workflow-start").textContent = "开始审查";
+        }
+      }
+
+      $("new-chat").addEventListener("click", () => openModeModal());
+      $("mode-cancel").addEventListener("click", closeModeModal);
+      $("mode-backdrop").addEventListener("click", closeModeModal);
+      $("mode-modal")
+        .querySelectorAll(".mode-option")
+        .forEach((button) =>
+          button.addEventListener("click", () => chooseMode(button.dataset.mode)),
+        );
+      $("workflow-repo-toggle").addEventListener("click", () =>
+        $("workflow-repo-edit").classList.remove("hidden"),
+      );
+      $("workflow-repo-save").addEventListener("click", saveWorkflowRepo);
+      $("workflow-preset").addEventListener("change", applyWorkflowPreset);
+      $("workflow-start").addEventListener("click", runWorkflowReview);
+      $("review-detail-close").addEventListener("click", closeReviewDetail);
+      $("review-detail-backdrop").addEventListener("click", closeReviewDetail);
+      $("review-detail-download").addEventListener("click", () => {
+        if (state.reviewDetailJob) {
+          downloadWorkflowReport(state.reviewDetailJob.job_id);
+        }
       });
       $("chat-form").addEventListener("submit", (event) => {
         event.preventDefault();
@@ -5554,9 +6222,140 @@
           showNotice(error.message, true);
         }
       }
+      const REVIEW_STATUS_LABELS = {
+        pending: "排队中",
+        running: "审查中",
+        succeeded: "已完成",
+        failed: "失败",
+        cancelled: "已取消",
+      };
+
+      async function loadReviewJobs() {
+        const list = $("review-list");
+        list.innerHTML = '<div class="history-empty">正在读取审查记录…</div>';
+        try {
+          const response = await api("/release-review/jobs?limit=50");
+          renderReviewJobs(await response.json());
+        } catch (error) {
+          list.innerHTML = '<div class="history-empty">读取审查记录失败。</div>';
+          showNotice(error.message, true);
+        }
+      }
+
+      function renderReviewJobs(jobs) {
+        const list = $("review-list");
+        list.replaceChildren();
+        if (!jobs.length) {
+          list.innerHTML = '<div class="history-empty">还没有审查记录。</div>';
+          return;
+        }
+        for (const job of jobs) {
+          const item = document.createElement("div");
+          item.className = "history-item";
+          item.setAttribute("role", "button");
+          item.tabIndex = 0;
+
+          const body = document.createElement("div");
+          const titleRow = document.createElement("div");
+          titleRow.className = "history-title-row";
+          const title = document.createElement("span");
+          title.className = "history-title";
+          title.textContent = `${job.base.slice(0, 7)}..${job.head.slice(0, 7)}`;
+          const badge = document.createElement("span");
+          badge.className = "history-pending";
+          badge.textContent = REVIEW_STATUS_LABELS[job.status] || job.status;
+          titleRow.append(title, badge);
+
+          const preview = document.createElement("div");
+          preview.className = "history-preview";
+          preview.textContent = job.repo_path || "";
+          body.append(titleRow, preview);
+
+          if (job.error) {
+            const errorLine = document.createElement("div");
+            errorLine.className = "history-preview";
+            errorLine.textContent = job.error.slice(0, 120);
+            body.append(errorLine);
+          }
+
+          const meta = document.createElement("div");
+          meta.className = "history-meta";
+          const time = document.createElement("span");
+          time.textContent = formatConversationTime(job.created_at);
+          meta.append(time);
+          body.append(meta);
+
+          item.append(body);
+          item.addEventListener("click", () => openReviewDetail(job));
+          item.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              item.click();
+            }
+          });
+          list.appendChild(item);
+        }
+      }
+
+      function renderReviewDetail(job) {
+        $("review-detail-title").textContent =
+          `审查 ${job.base.slice(0, 7)}..${job.head.slice(0, 7)}`;
+        $("review-detail-meta").textContent =
+          `${REVIEW_STATUS_LABELS[job.status] || job.status} · ` +
+          `${job.repo_path || ""} · ${formatFullMessageTime(job.created_at)}`;
+        $("review-detail-download").classList.toggle(
+          "hidden",
+          job.status !== "succeeded",
+        );
+      }
+
+      async function openReviewDetail(job) {
+        state.reviewDetailJob = job;
+        $("review-detail-modal").classList.remove("hidden");
+        document.body.classList.add("modal-open");
+        $("review-detail-preview").innerHTML = "";
+        $("review-detail-empty").classList.add("hidden");
+        $("review-detail-empty").textContent = "";
+        $("review-detail-status").textContent = "";
+        renderReviewDetail(job);
+
+        try {
+          const response = await api(
+            `/release-review/jobs/${encodeURIComponent(job.job_id)}`,
+          );
+          const detail = await response.json();
+          state.reviewDetailJob = detail;
+          renderReviewDetail(detail);
+
+          if (detail.status !== "succeeded") {
+            $("review-detail-empty").classList.remove("hidden");
+            $("review-detail-empty").textContent =
+              detail.error ||
+              `任务状态：${REVIEW_STATUS_LABELS[detail.status] || detail.status}`;
+            return;
+          }
+
+          const report = await api(
+            `/release-review/jobs/${encodeURIComponent(job.job_id)}/report`,
+          );
+          renderMarkdown($("review-detail-preview"), await report.text());
+          $("review-detail-download").classList.remove("hidden");
+        } catch (error) {
+          $("review-detail-empty").classList.remove("hidden");
+          $("review-detail-empty").textContent = error.message;
+        }
+      }
+
+      function closeReviewDetail() {
+        $("review-detail-modal").classList.add("hidden");
+        document.body.classList.remove("modal-open");
+        state.reviewDetailJob = null;
+      }
+
       function focusWorkspace(view, opts = {}) {
         const docs = view === "docs",
           history = view === "history",
+          reviews = view === "reviews",
           chat = view === "chat",
           personas = view === "personas",
           settings = view === "settings";
@@ -5566,11 +6365,13 @@
         document.querySelector(".app-shell").classList.toggle("settings-mode", settings);
         $("focus-chat").classList.toggle("active", chat);
         $("focus-history").classList.toggle("active", history);
+        $("focus-reviews").classList.toggle("active", reviews);
         $("focus-docs").classList.toggle("active", docs);
         $("focus-personas").classList.toggle("active", personas);
         $("focus-settings").classList.toggle("active", settings);
         $("chat-view").classList.toggle("hidden", !chat);
         $("history-view").classList.toggle("hidden", !history);
+        $("reviews-view").classList.toggle("hidden", !reviews);
         $("documents-view").classList.toggle("hidden", !docs);
         $("persona-view").classList.toggle("hidden", !personas);
         $("settings-view").classList.toggle("hidden", !settings);
@@ -5592,9 +6393,11 @@
               ? "请先登录后查看资料"
               : history
                 ? "请先登录后查看历史会话"
-                : personas
-                  ? "请先登录后管理角色"
-                  : "请先登录后管理设置",
+                : reviews
+                  ? "请先登录后查看审查记录"
+                  : personas
+                    ? "请先登录后管理角色"
+                    : "请先登录后管理设置",
             true,
           );
           return;
@@ -5605,6 +6408,9 @@
         } else if (history) {
           loadConversations();
           $("history-view").scrollTop = 0;
+        } else if (reviews) {
+          loadReviewJobs();
+          $("reviews-view").scrollTop = 0;
         } else if (personas) {
           loadPersonas();
           $("persona-view").scrollTop = 0;
@@ -5626,6 +6432,7 @@
       );
       $("refresh-docs").addEventListener("click", loadDocuments);
       $("refresh-history").addEventListener("click", loadConversations);
+      $("refresh-reviews").addEventListener("click", loadReviewJobs);
       $("refresh-chat-history").addEventListener("click", loadChatHistoryTitles);
       $("refresh-personas").addEventListener("click", loadPersonas);
       $("new-persona").addEventListener("click", clearPersonaForm);
@@ -5670,6 +6477,7 @@
       $("view-all-history").addEventListener("click", () => focusWorkspace("history"));
       $("focus-docs").addEventListener("click", () => focusWorkspace("docs"));
       $("focus-history").addEventListener("click", () => focusWorkspace("history"));
+      $("focus-reviews").addEventListener("click", () => focusWorkspace("reviews"));
       $("focus-chat").addEventListener("click", () => focusWorkspace("chat"));
       $("focus-personas").addEventListener("click", () => focusWorkspace("personas"));
       $("focus-settings").addEventListener("click", () => focusWorkspace("settings"));

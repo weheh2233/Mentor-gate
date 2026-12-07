@@ -25,12 +25,14 @@ from app.mcp import load_mcp_tools
 from app.memory.long_term import store_context
 from app.memory.short_term import async_checkpointer_context, checkpointer_context
 from app.rag.worker import start_worker_thread, stop_worker_thread
+from app.review.runner import start_review_workers, stop_review_workers
 from app.routers import (
     auth,
     chat,
     conversations,
     documents,
     personas,
+    reviews,
 )
 from app.routers import (
     settings as settings_router,
@@ -57,12 +59,18 @@ async def lifespan(app: FastAPI):
     try:
         with checkpointer_context() as checkpointer, store_context() as store:
             async with async_checkpointer_context() as async_checkpointer:
-                # 注册同步连接 saver 的 agent 和异步 saver 的 agent
-                app.state.agent = get_agent(checkpointer, store, extra_tools=mcp_tools)
-                app.state.async_agent = get_agent(
-                    async_checkpointer, store, async_mode=True, extra_tools=mcp_tools
+                review_stop, review_tasks = start_review_workers(
+                    checkpointer=async_checkpointer
                 )
-                yield
+                try:
+                    # 注册同步连接 saver 的 agent 和异步 saver 的 agent
+                    app.state.agent = get_agent(checkpointer, store, extra_tools=mcp_tools)
+                    app.state.async_agent = get_agent(
+                        async_checkpointer, store, async_mode=True, extra_tools=mcp_tools
+                    )
+                    yield
+                finally:
+                    await stop_review_workers(review_stop, review_tasks)
     finally:
         # 先停 worker，避免关闭连接池后它还在取任务
         if worker_stop is not None and worker_thread is not None:
@@ -76,6 +84,7 @@ app.include_router(documents.router)
 app.include_router(settings_router.router)
 app.include_router(personas.router)
 app.include_router(conversations.router)
+app.include_router(reviews.router)
 app.include_router(chat.router)
 
 

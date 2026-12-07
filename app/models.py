@@ -365,3 +365,69 @@ class IngestionJob(Base):
             postgresql_where=text("status IN ('pending', 'running')"),
         ),
     )
+
+
+class ReviewJob(Base):
+    """发布风险审查任务。
+
+    状态机：pending -> running -> succeeded | failed | cancelled。
+    worker 用 FOR UPDATE SKIP LOCKED 领取，heartbeat_at 用于 stale 回收。
+    checkpoint_thread_id 固定为 review:{job_id}，与聊天 thread 隔离。
+    """
+
+    __tablename__ = "review_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 对外 id，由服务端生成；前端、报告目录、checkpoint thread 都用它。
+    job_id: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    repo_path: Mapped[str] = mapped_column(String(1024))
+    base: Mapped[str] = mapped_column(String(255))
+    head: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(
+        String(16), default="pending", server_default=text("'pending'")
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, server_default=text("3"))
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # worker 每完成一个节点更新一次；stale 回收看它，不看 started_at。
+    heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    checkpoint_thread_id: Mapped[str] = mapped_column(String(255))
+    report_dir: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 前端防重复提交；同一用户下唯一，空值不参与冲突。
+    client_request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'succeeded', 'failed', 'cancelled')",
+            name="ck_review_jobs_status",
+        ),
+        UniqueConstraint("job_id", name="uq_review_jobs_job_id"),
+        UniqueConstraint(
+            "user_id", "client_request_id", name="uq_review_jobs_client_request"
+        ),
+        # claim 只关心活跃任务。
+        Index(
+            "ix_review_jobs_active",
+            "status",
+            postgresql_where=text("status IN ('pending', 'running')"),
+        ),
+        # 幂等查询：同一用户 + 同一范围 + 活跃状态。
+        Index("ix_review_jobs_lookup", "user_id", "base", "head", "status"),
+        # 审查记录列表按用户 + 时间倒序。
+        Index("ix_review_jobs_user_created", "user_id", "created_at"),
+    )

@@ -45,6 +45,9 @@ BASE_PROMPT = """你是一个面向学习场景的智能助手。系统规则、
 用户询问教材、课件、上传文档、课程资料相关内容时，必须调用 search_knowledge_base，
 把用户的原始问题作为 query 传入；不要凭空编造知识库内容，除非工具确实返回了片段。
 引用知识库内容时，若片段带有页码等定位信息，应在回答中说明来源。
+只有用户明确要求“跑发布风险审查 / 生成审查报告”时才调用 release_review；
+用户只是模糊描述过去改动时，先用 git_log 找候选 commit（描述代码内容用 search_code=True），
+必要时 git_show 看细节，确认范围后再调用 release_review，不要擅自启动审查。
 不要声称已经保存或读取记忆，除非工具确实返回了结果。
 当用户提供url的时候可以尝试使用web_search与fetch_webpage工具。
 需要查询实时时间或换算时区时可使用 time_mcp_ 开头的 MCP 工具；
@@ -147,7 +150,11 @@ def get_agent(checkpointer, store, *, async_mode: bool = False, model=None, extr
                     "save_user_memory": {
                         "allowed_decisions": ["approve", "edit", "reject"],
                         "description": "即将写入一条长期记忆，请确认内容、key 与 importance 是否正确。",
-                    }
+                    },
+                    "release_review": {
+                        "allowed_decisions": ["approve", "reject"],
+                        "description": "即将启动发布风险审查任务，请确认仓库、base、head 无误。",
+                    },
                 },
             ),
             PIIMiddleware(
@@ -183,6 +190,24 @@ def get_agent(checkpointer, store, *, async_mode: bool = False, model=None, extr
                 tool_name="search_knowledge_base",
                 thread_limit=10,
                 run_limit=3,
+                exit_behavior="continue"
+            ),
+            ToolCallLimitMiddleware(
+                tool_name="release_review",
+                thread_limit=3,
+                run_limit=1,
+                exit_behavior="continue"
+            ),
+            ToolCallLimitMiddleware(
+                tool_name="git_log",
+                thread_limit=20,
+                run_limit=5,
+                exit_behavior="continue"
+            ),
+            ToolCallLimitMiddleware(
+                tool_name="git_show",
+                thread_limit=20,
+                run_limit=5,
                 exit_behavior="continue"
             ),
             ToolRetryMiddleware(

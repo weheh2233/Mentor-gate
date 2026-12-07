@@ -14,6 +14,10 @@ from app.config import settings
 
 # 约 5MB；超出时由 extractor 截断并记一条 gap
 MAX_DIFF_CHARS = 5_000_000
+# git show 返回给模型的文本上限，避免一次把整个提交打满上下文。
+MAX_SHOW_CHARS = 8_000
+# git log 最多返回多少条。
+MAX_LOG_LIMIT = 50
 
 
 class GitDiffError(Exception):
@@ -99,6 +103,97 @@ def resolve_commit(repo: Path, rev: str, *, timeout: float = 30.0) -> str:
         timeout=timeout,
     )
     return out.strip()
+
+
+def log_commits(
+    repo: Path,
+    query: str | None = None,
+    *,
+    limit: int = 20,
+    search_code: bool = False,
+    timeout: float = 30.0,
+) -> str:
+    """查提交历史，返回短 sha + 日期 + subject。
+
+    query 默认搜 commit message（--grep）；search_code=True 时用 -S 搜代码变更。
+    """
+    limit = max(1, min(int(limit), MAX_LOG_LIMIT))
+    args = [
+        "-c", "core.quotepath=false",
+        "log",
+        "--no-color",
+        "--date=short",
+        "--format=%h %ad %s",
+        "-n", str(limit),
+    ]
+    if query:
+        if search_code:
+            args.extend(["-S", query])
+        else:
+            args.extend(["--grep", query, "--regexp-ignore-case"])
+    args.append("--all")
+    return _run_git(repo, args, timeout=timeout)
+
+
+def show_commit(
+    repo: Path,
+    rev: str,
+    *,
+    stat_only: bool = True,
+    timeout: float = 30.0,
+) -> str:
+    """查看单个提交；stat_only=True 只看文件统计，否则看完整 patch。"""
+    sha = resolve_commit(repo, rev, timeout=timeout)
+    if stat_only:
+        # git show --stat --no-patch 会把 stat 也压掉，必须拆成 header + diff-tree。
+        header = _run_git(
+            repo, ["show", "--no-patch", "--format=fuller", sha], timeout=timeout
+        )
+        stat = _run_git(
+            repo,
+            ["diff-tree", "--root", "--no-commit-id", "--stat", "-r", sha],
+            timeout=timeout,
+        )
+        text = header + stat
+    else:
+        text = _run_git(
+            repo,
+            ["-c", "core.quotepath=false", "show", "--no-color", sha],
+            timeout=timeout,
+        )
+    if len(text) > MAX_SHOW_CHARS:
+        return text[:MAX_SHOW_CHARS] + "\n...[输出已截断]"
+    return text
+
+
+def list_refs(
+    repo: Path, *, limit: int = 20, timeout: float = 30.0
+) -> dict[str, list]:
+    """给前端表单用：分支、tag、最近提交。"""
+    limit = max(1, min(int(limit), MAX_LOG_LIMIT))
+
+    branches = _run_git(
+        repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads"],
+        timeout=timeout,
+    ).splitlines()
+    tags = _run_git(
+        repo, ["tag", "--sort=-creatordate"], timeout=timeout
+    ).splitlines()
+    log = _run_git(
+        repo,
+        ["log", "--all", "--date=short", "--format=%h%x09%ad%x09%s", "-n", str(limit)],
+        timeout=timeout,
+    )
+    commits = []
+    for line in log.splitlines():
+        sha, date, subject = line.split("\t", 2)
+        commits.append({"sha": sha, "date": date, "subject": subject})
+
+    return {
+        "branches": branches[:limit],
+        "tags": tags[:limit],
+        "recent_commits": commits,
+    }
 
 
 def resolve_merge_base(

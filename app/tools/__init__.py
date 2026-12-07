@@ -1,5 +1,7 @@
+from app.tools.git_tools import git_log, git_show
 from app.tools.memory_tools import get_user_memories, save_user_memory
 from app.tools.rag_tools import search_knowledge_base
+from app.tools.review_tools import get_review_status, release_review
 from app.tools.time_tools import get_current_time
 from app.tools.web_tools import fetch_webpage, web_search
 
@@ -12,4 +14,8 @@ tools = [
     web_search,
     fetch_webpage,
     search_knowledge_base,
+    release_review,
+    get_review_status,
+    git_log,
+    git_show,
 ]

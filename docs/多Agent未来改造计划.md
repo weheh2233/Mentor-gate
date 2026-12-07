@@ -13,6 +13,10 @@
 
 ## 0. 当前状态与结论
 
+> **2026-12-07 架构补充**：双入口与双知识库的决策见
+> `docs/ADR-003-双入口与双知识库.md`，接口与实现契约见 `docs/多Agent架构-v2.md`。
+> 本文仍是审查 workflow 的执行计划。
+
 - RAG Phase A/B/C/D + 评估/reranker 已完成：父子块、jieba + tsvector、pgvector、RRF、DashScope rerank、40 条评估集（hybrid+rerank MRR 0.869）。
 - 现有聊天单 Agent 可运行，SSE、暂停/恢复、HITL、记忆、CodeScout 沙箱都已具备。
 - **多 Agent 主攻方向改为“发布风险审查报告生成器”**：输入仓库 + base/head commit + 文档库，输出带证据的 Markdown 风险报告。
@@ -59,6 +63,10 @@
 - 三语言实现（Python/Java/Go 移植）；
 - 前端大改；
 - 新增数据库迁移。
+
+> 注（2026-12-07）：`review_jobs`（D2）与 `chat_kb`（D3）属于
+> `docs/ADR-003-双入口与双知识库.md` 的双入口/双知识库路线，不在本文件的审查 v1
+> 范围内；需要新增表时另开迁移，不受“v1 不新增数据库迁移”约束。
 
 ---
 
@@ -342,13 +350,21 @@ START → scope → (diff_analyst || doc_researcher) → deterministic_checks �
 
 ### 7.3 持久化
 
-- v1 不接 checkpointer；任务一次性执行，失败可重跑；
+> 2026-12-07 更新：以下为审查 v1 的历史方案；当前按 D2 执行——`review_jobs` 入库、
+> checkpointer 断点续跑、`job_id` 服务端 UUID、`thread_id = review:{job_id}`。
+> 见 `docs/多Agent架构-v2.md` §3.5。
+
+- ~~v1 不接 checkpointer；任务一次性执行，失败可重跑；~~
 - 输出目录：`data/reviews/{job_id}/report.md`、`report.json`、`change_facts.json`；
-- `job_id` 可用时间戳 + base/head 短 sha；不写数据库。
+- ~~`job_id` 可用时间戳 + base/head 短 sha；不写数据库。~~
 
 ---
 
 ## 8. 分阶段实施
+
+> 2026-12-07 注：Phase 0~2 已完成，Phase 3（Verifier）暂缓；当前实际执行顺序为
+> ADR-003 的 D2（入口 + job 持久化 + 进度流）→ D3（chat_kb），下面的 Phase
+> 列表作为历史实施记录保留。
 
 每个阶段结束都必须能独立运行、有测试、有演示输入。
 
@@ -475,9 +491,10 @@ START → scope → (diff_analyst || doc_researcher) → deterministic_checks �
 
 ## 12. 交接与阅读顺序
 
-1. 先读 `docs/ADR-002-场景转向-发布风险审查.md`（为什么转）；
-2. 再读本文件 §0~§5（目标、架构、状态）；
-3. 按 §8 从 Phase 0 开始，每阶段跑 §9 对应验证；
+1. 架构总览先读 `docs/ADR-003-双入口与双知识库.md` 与 `docs/多Agent架构-v2.md`；
+2. 再读 `docs/ADR-002-场景转向-发布风险审查.md`（为什么转）；
+3. 本文件只覆盖审查 workflow：§0~§5 是目标、架构与状态，§8 的 Phase 0~5 是历史
+   实施记录；当前下一步按 ADR-003 的 D2/D3 执行；
 4. RAG 细节与环境看 `docs/HANDOFF-2026-12-03.md`；
 5. 旧聊天多 Agent 设计看 `docs/archive/多Agent聊天方案-已暂停-2026-12-04.md`。
 
@@ -489,4 +506,5 @@ START → scope → (diff_analyst || doc_researcher) → deterministic_checks �
 - v1 不新增数据库迁移；
 - 报告中的文件/行号/页码必须可验证，不能编造。
 
-**下一步**：Phase 0 的 `git diff` 提取器契约 + 测试清单。
+**下一步**：审查 workflow 已到 v1；当前优先 D2（入口 + 进度流 + 报告落盘），
+契约见 `docs/多Agent架构-v2.md` §7。

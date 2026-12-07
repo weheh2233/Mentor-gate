@@ -9,6 +9,8 @@ __pycache__/
 uploads/
 # RAG 原始上传文件（不进版本库）
 data/rag/
+# 发布风险审查报告（运行时产物，不进版本库）
+data/reviews/
 # MinerU 运行时锁与上传缓存
 .mineru-service.lock
 blobs/

@@ -2,6 +2,9 @@
 
 > 当前状态与后续优化方向。评估基线见 `eval/rag_eval.json` 与 `scripts/eval_retrieval.py`。
 > 相关交接：`docs/HANDOFF-2026-12-03.md`。
+>
+> **2026-12-07 边界**：ADR-001 的 PG 结论适用于 `workflow_docs`；`chat_kb` 的 Milvus
+> 路线见 `docs/ADR-003-双入口与双知识库.md`，两者服务不同语料，不冲突。
 
 ## 1. 当前状态
 
